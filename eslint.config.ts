@@ -15,9 +15,6 @@ export default [
     ignores: [
       'dist/**',
       'node_modules/**',
-      'docs/public/dist/**',
-      'docs/public/*.bundle.js',
-      'docs/.vitepress/**',
       'public/**',
       'coverage/**',
     ]

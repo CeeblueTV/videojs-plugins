@@ -504,13 +504,10 @@ https://localhost:8080/examples/player.html?host=<host>&stream=<streamName>&acce
 
 ## Documentation
 
-This monorepo also contains built-in documentation about the APIs in the library, which can be built using the following npm command:
+The plugin API is documented in this README. See also:
 
-```shell
-npm run docs
-```
-
-Run `npm run docs:dev` for local development or open the generated VitePress site in `docs/.vitepress/dist/`.
+- [Ceeblue Streaming Cloud API](https://docs.ceeblue.net/reference/welcome-to-the-ceeblue-streaming-cloud-api)
+- [Video.js options](https://videojs.com/guides/options)
 
 ## Contribution
 
