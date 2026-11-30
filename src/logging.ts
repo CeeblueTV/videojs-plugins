@@ -4,6 +4,7 @@ import { utils as wrtsUtils } from '@ceeblue/wrts-client';
 
 type CeeblueLogLevel = webrtcUtils.LogLevel | wrtsUtils.LogLevel;
 
+const INFO_PRIORITY = 2;
 const LOG_PRIORITIES: Record<string, number> = {
   off: -1,
   error: 0,
@@ -14,11 +15,11 @@ const LOG_PRIORITIES: Record<string, number> = {
 };
 
 function currentVideojsLogPriority() {
-  return LOG_PRIORITIES[videojs.log.level()] ?? LOG_PRIORITIES.info;
+  return LOG_PRIORITIES[videojs.log.level()] ?? INFO_PRIORITY;
 }
 
 function shouldForwardToVideojs(level: CeeblueLogLevel) {
-  return (LOG_PRIORITIES[level] ?? LOG_PRIORITIES.info) <= currentVideojsLogPriority();
+  return (LOG_PRIORITIES[level] ?? INFO_PRIORITY) <= currentVideojsLogPriority();
 }
 
 function forwardToVideojs(level: CeeblueLogLevel, args: unknown[], prefix: string) {

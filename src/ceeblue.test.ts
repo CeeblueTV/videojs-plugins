@@ -1,20 +1,20 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import videojs from 'video.js';
-import type Player from 'video.js/dist/types/player';
 import './plugin';
-import { CeeblueVideoJSPlugin, type CeeblueVideoJSPluginOptions } from './ceeblue';
+import { CeeblueVideoJSPlugin, type CeeblueVideoJSPluginOptions, type PlayerWithQualityLevels } from './ceeblue';
 
-interface PlayerWithCeeblue extends Player {
+type PlayerWithCeeblue = PlayerWithQualityLevels & {
   ceeblue: () => CeeblueVideoJSPlugin;
-}
+};
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+// Player.play() returns undefined when the browser doesn't return a promise
+function withTimeout<T>(promise: Promise<T> | undefined, timeoutMs: number, message: string): Promise<T> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       reject(new Error(message));
     }, timeoutMs);
 
-    promise.then(
+    Promise.resolve(promise as Promise<T>).then(
       (value) => {
         clearTimeout(timeout);
         resolve(value);
@@ -40,7 +40,6 @@ describe('CeeblueVideoJSPlugin', () => {
 
   const testOptions: CeeblueVideoJSPluginOptions = {
     autoFallback: false,
-    autoRetry: true,
     endPoint: 'fly.live.ceeblue.tv',
     streamName: 'out+de1e6f7c-e5db-450b-9603-c3644274779b',
     accessToken: '',
@@ -329,7 +328,8 @@ describe('CeeblueVideoJSPlugin', () => {
   });
 
   it('should not resume fallback after stop interrupts an in-flight source change', async () => {
-    let rejectPlay: ((error?: unknown) => void) | null = null;
+    // Assigned in the play() mock, a plain null initializer would narrow it to null
+    let rejectPlay = null as ((error?: unknown) => void) | null;
 
     player.dispose();
     createPlayer({

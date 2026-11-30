@@ -39,7 +39,7 @@ export class SourceMenuButton extends MenuButton {
   /**
    * SourceMenuButton component options.
    */
-  options_: SourceMenuButtonOptions;
+  override options_: SourceMenuButtonOptions;
   private labelEl_: HTMLElement | null = null;
 
   /**
@@ -52,18 +52,18 @@ export class SourceMenuButton extends MenuButton {
     super(player, options);
     this.controlText('Playback source');
     this.options_ = options;
-    this.labelEl_ = videojs.dom.createEl('span', {
+    const labelEl = videojs.dom.createEl('span', {
       className: 'vjs-source-button-label'
-    });
-
+    }) as HTMLElement;
     const menuButtonEl = this.menuButton_.el();
     const controlTextEl = menuButtonEl.querySelector('.vjs-control-text');
 
     if (controlTextEl) {
-      menuButtonEl.insertBefore(this.labelEl_, controlTextEl);
+      menuButtonEl.insertBefore(labelEl, controlTextEl);
     } else {
-      menuButtonEl.appendChild(this.labelEl_);
+      menuButtonEl.appendChild(labelEl);
     }
+    this.labelEl_ = labelEl;
 
     this._updateLabel();
   }
@@ -71,14 +71,14 @@ export class SourceMenuButton extends MenuButton {
   /**
    * Builds the default DOM className for this object.
    */
-  buildCSSClass() {
+  override buildCSSClass() {
     return `vjs-source-button ${super.buildCSSClass()}`;
   }
 
   /**
    * Allow sub components to stack CSS class names for the wrapper element.
    */
-  buildWrapperCSSClass() {
+  override buildWrapperCSSClass() {
     return `vjs-source-button ${super.buildWrapperCSSClass()}`;
   }
 
@@ -87,7 +87,7 @@ export class SourceMenuButton extends MenuButton {
    *
    * @return the menu items created
    */
-  createItems() {
+  override createItems() {
     const menuItems = [];
     const currentProtocol = this.options_.plugin.currentSource?.sourceType;
     const isAutoFallbackEnabled = this.options_.plugin.isAutoFallbackEnabled;
@@ -112,7 +112,7 @@ export class SourceMenuButton extends MenuButton {
   /**
    * Keep the main button label aligned with the active protocol.
    */
-  update() {
+  override update() {
     super.update();
     this._updateLabel();
   }
@@ -157,7 +157,7 @@ export class SourceMenuButton extends MenuButton {
   /**
    * Handle click on the menu button
    */
-  handleClick() {
+  override handleClick() {
     // @ts-expect-error - buttonPressed_ is private
     if (this.buttonPressed_) {
       this.unpressButton();
@@ -172,4 +172,4 @@ export class SourceMenuButton extends MenuButton {
   }
 }
 
-videojs.registerComponent('SourceMenuButton', SourceMenuButton as unknown as ComponentType);
+videojs.registerComponent('SourceMenuButton', SourceMenuButton as unknown as typeof ComponentType);

@@ -1,11 +1,14 @@
 import videojs from 'video.js';
 import type { Metadata, Player as WRTSPlayer } from '@ceeblue/wrts-client';
-import type QualityLevelList from 'videojs-contrib-quality-levels/dist/types/quality-level-list';
+import type { QualityLevel, QualityLevelList } from '../qualityLevels';
 import type AudioTrack from 'video.js/dist/types/tracks/audio-track';
+import type HtmlTrackElement from 'video.js/dist/types/tracks/html-track-element';
 import type Player from 'video.js/dist/types/player';
-import type QualityLevel from 'videojs-contrib-quality-levels/dist/types/quality-level';
 import { WRTSSource } from '../sources/WRTSSource';
 import { bytesPerSecondToBitsPerSecond, readableByterate } from './bitrate';
+
+// Video.js sets `track` at runtime, its types miss it. TextTrack is the DOM one: Video.js types miss `mode`.
+type RemoteTextTrack = HtmlTrackElement & { readonly track: TextTrack | undefined };
 
 const DATA_TRACK_TYPE = 0;
 const AUDIO_TRACK_TYPE = 1;
@@ -32,9 +35,9 @@ export class WRTSTracksController {
   private _videoTrack: number | undefined;
   private _audioTracks?: AudioTrack[];
   private _timeoutChange: ReturnType<typeof setTimeout> | null;
-  private readonly _subtitleTextTracks = new Map<number, videojs.TextTrack>();
-  private readonly _metadataTextTracks = new Map<number, videojs.TextTrack>();
-  private readonly _remoteTextTracks = new Map<number, HTMLTrackElement>();
+  private readonly _subtitleTextTracks = new Map<number, TextTrack>();
+  private readonly _metadataTextTracks = new Map<number, TextTrack>();
+  private readonly _remoteTextTracks = new Map<number, RemoteTextTrack>();
 
   constructor(wrtsSource: WRTSSource) {
     this._player = wrtsSource.player;
@@ -132,7 +135,7 @@ export class WRTSTracksController {
           label: isSubtitle ? label : `${track.codec} ${label}`,
           language: track.language ?? '',
           default: false
-        }, true);
+        }, true) as RemoteTextTrack;
         const textTrack = remoteTrack.track;
 
         if (textTrack) {
@@ -155,7 +158,6 @@ export class WRTSTracksController {
 
     // @ts-expect-error - audioTracks is not typed.
     this._audioTracks?.addEventListener('change', this._audioTrackChange);
-    // @ts-expect-error - textTracks is not typed.
     this._player.textTracks()?.addEventListener('change', this._textTrackChange);
 
     this._textTrackChange();
@@ -192,7 +194,7 @@ export class WRTSTracksController {
     const cueDuration = Math.max(duration / 1000, 1);
     // If the cue time is in the past, set it to current time to trigger immediately.
     const cueTime = Math.max(time / 1000, currentTime);
-    const textTrack = track as videojs.TextTrack & { cues_?: TextTrackCueList & { [index: number]: TextTrackCue | undefined } };
+    const textTrack = track as TextTrack & { cues_?: TextTrackCueList };
 
     videojs.log(`Adding cue to track ${trackId} at time ${cueTime} (duration=${duration}, currentTime=${currentTime}): ${textDecoderValue(data)}`);
 
@@ -348,7 +350,6 @@ export class WRTSTracksController {
       }
     }
 
-    // @ts-expect-error - textTracks is not typed.
     this._player.textTracks()?.removeEventListener('change', this._textTrackChange);
 
     if (this._remoteTextTracks.size) {

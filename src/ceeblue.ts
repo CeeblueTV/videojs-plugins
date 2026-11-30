@@ -2,7 +2,7 @@ import videojs from 'video.js';
 import type Player from 'video.js/dist/types/player';
 import type PluginType from 'video.js/dist/types/plugin';
 import { expandSourcesToVideoJSSources, protocols, type CeeblueSourcesOptions, type VideojsSourceObject} from './sources/sources';
-import type QualityLevelList from 'videojs-contrib-quality-levels/dist/types/quality-level-list';
+import type { QualityLevelList } from './qualityLevels';
 import type { Event } from 'video.js/dist/types/event-target';
 import type { QualityButtonPlugin } from './qualityButton';
 import type { SourceMenuButton } from './components/SourceMenuButton';
@@ -16,10 +16,10 @@ type EMEPluginState = {
 };
 
 // Extend the Player type to include qualityLevels
-type PlayerWithQualityLevels = Player & {
+export type PlayerWithQualityLevels = Player & {
   qualityLevels: () => QualityLevelList | undefined;
   qualityButton?: () => QualityButtonPlugin;
-  eme?: (((options?: Record<string, unknown>) => void) & EMEPluginState) | EMEPluginState;
+  eme?: (((options?: Record<string, unknown>) => void) & EMEPluginState) | EMEPluginState | undefined;
 };
 
 // Replaced with the plugin's version during the build process.
@@ -295,6 +295,7 @@ export class CeeblueVideoJSPlugin extends Plugin {
     // reset VideoJS state.
     this._player.pause();
     this._player.reset();
+    // @ts-expect-error - null clears the error, the Video.js types don't allow it
     this._player.error(null);
     this._handleSourceChanged();
   }
@@ -302,9 +303,9 @@ export class CeeblueVideoJSPlugin extends Plugin {
   /**
    * Handle videojs error event
    * @param  _ the error event
-   * @param error the error message
+   * @param _error the error message
    */
-  _handleError(_: Event, error: unknown) {
+  _handleError(_: Event, _error: unknown) {
     if (this._fallbackBlocked()) {
       return;
     }

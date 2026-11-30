@@ -42,7 +42,7 @@ export class SourceMenuItem extends MenuItem {
   /**
    * Handle click on the menu item, it will trigger a selected event
    */
-  handleClick() {
+  override handleClick() {
     this.trigger('selected', this);
   }
 }

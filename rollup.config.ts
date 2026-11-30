@@ -50,7 +50,6 @@ function buildSettings() {
     distName: baseName,
     exportName,
     banner: `/*! @name ${pkg.name} @version ${pkg.version} @license ${pkg.license} */`,
-    //@ts-expect-error - we don't have browserslist in package.json yet.
     browserslist: pkg.browserslist || ['defaults', 'ie 11'],
     excludeCoverage: ['test/**', path.join(basedir, '**'), 'node_modules/**', 'package.json', /^data-files!/],
 

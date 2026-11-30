@@ -32,7 +32,7 @@ type DRMContentTypes = {
 };
 
 type DRMMetadataSettings = DRMContentTypes & {
-  pssh?: Uint8Array;
+  pssh?: Uint8Array | undefined;
 };
 
 type MutableDRMKeySystemConfiguration = Record<string, unknown>;

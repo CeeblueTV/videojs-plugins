@@ -1,10 +1,9 @@
 import videojs from 'video.js';
 import { WebRTCSource } from '../sources/WebRTCSource';
 import type { Player as WebRTCPlayer, Metadata } from '@ceeblue/webrtc-client';
-import type QualityLevelList from 'videojs-contrib-quality-levels/dist/types/quality-level-list';
+import type { QualityLevel, QualityLevelList } from '../qualityLevels';
 import type AudioTrack from 'video.js/dist/types/tracks/audio-track';
 import type Player from 'video.js/dist/types/player';
-import type QualityLevel from 'videojs-contrib-quality-levels/dist/types/quality-level';
 import { bytesPerSecondToBitsPerSecond, readableByterate } from './bitrate';
 
 /**
@@ -71,7 +70,7 @@ export class WebRTCTracksController {
         for (let i = 0; i < this._qualities.length; i++) {
           const quality = this._qualities[i];
 
-          if (quality.id === this._videoTrack) {
+          if (quality?.id === this._videoTrack) {
             this._qualities.selectedIndex_ = i;
             this._qualities.trigger({selectedIndex: this._qualities.selectedIndex_, type: 'change'});
             break;
@@ -111,7 +110,6 @@ export class WebRTCTracksController {
     for (const [trackId, track] of metadata.tracks) {
       switch (track.type) {
       case 'video': {
-        // @ts-expect-error - ebps is not typed.
         const bitrate = bytesPerSecondToBitsPerSecond(track.ebps ?? track.bps ?? 0);
         // @ts-expect-error - efpks is not typed.
         const frameRate = track.efpks ? track.efpks : track.fpks;
@@ -131,7 +129,6 @@ export class WebRTCTracksController {
         break;
       }
       case 'audio': {
-        // @ts-expect-error - ebps is not typed.
         const bitrate = bytesPerSecondToBitsPerSecond(track.ebps ?? track.bps ?? 0);
         const audioTrack = new videojs.AudioTrack({
           id: trackId,
@@ -169,7 +166,6 @@ export class WebRTCTracksController {
             default: true
           });
 
-          // @ts-expect-error - textTracks is not typed.
           const textTracks = this._player?.textTracks();
 
           if (textTracks) {
@@ -195,7 +191,7 @@ export class WebRTCTracksController {
     for (let i = 0; i < this._audioTracks!.length; i++) {
       const track = this._audioTracks![i];
 
-      if (track.enabled) {
+      if (track?.enabled) {
         // if it is not a number it is the auto track
         // @ts-expect-error - id is not typed.
         const id = parseInt(track.id, 10) || undefined;
@@ -240,7 +236,7 @@ export class WebRTCTracksController {
       let index;
 
       for (index = 0; index < this._qualities.length; ++index) {
-        if (trackId === this._qualities[index].id) {
+        if (trackId === this._qualities[index]?.id) {
           quality = this._qualities[index];
           break;
         }
@@ -284,6 +280,7 @@ export class WebRTCTracksController {
           this._timeoutChange = null;
         }, 0);
       }
+      return undefined;
     };
   }
 
@@ -296,8 +293,8 @@ export class WebRTCTracksController {
       this._timeoutChange = null;
     }
 
-    while (this._qualities.length > 0) {
-      this._qualities.removeQualityLevel(this._qualities[0]);
+    for (let quality = this._qualities[0]; quality; quality = this._qualities[0]) {
+      this._qualities.removeQualityLevel(quality);
     }
     this._enableMap.clear();
 
@@ -312,7 +309,6 @@ export class WebRTCTracksController {
     }
 
     if (this._textTracks.size) {
-      // @ts-expect-error - textTracks is not typed.
       const textTracks = this._player.textTracks();
 
       for (const [id, track] of this._textTracks.entries()) {

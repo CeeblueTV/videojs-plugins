@@ -27,7 +27,7 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "preserve",
-    "lib": ["ES2020", "DOM"],
+    "lib": ["ES2020", "ES2021.WeakRef", "DOM"],
     "types": ["node"],
     "typeRoots": ["./node_modules/@types", "./types"]
   },

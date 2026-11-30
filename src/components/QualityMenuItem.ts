@@ -1,7 +1,7 @@
 import videojs from 'video.js';
 import type ComponentType from 'video.js/dist/types/component';
 import type Player from 'video.js/dist/types/player';
-import type QualityLevel from 'videojs-contrib-quality-levels/dist/types/quality-level';
+import type { QualityLevel } from '../qualityLevels';
 import type MenuItemType from 'video.js/dist/types/menu/menu-item';
 
 const MenuItem = videojs.getComponent('MenuItem') as unknown as typeof MenuItemType;
@@ -25,7 +25,7 @@ export class QualityMenuItem extends MenuItem {
   /**
    * The current quality level.
    */
-  get quality(): QualityLevel {
+  get quality(): QualityLevel | undefined {
     return this.options_.quality;
   }
 
@@ -44,7 +44,7 @@ export class QualityMenuItem extends MenuItem {
   /**
    * Handle click on the menu item, it will trigger a selected event
    */
-  handleClick() {
+  override handleClick() {
     this.trigger('selected', this);
   }
 }

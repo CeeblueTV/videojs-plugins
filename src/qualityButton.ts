@@ -1,7 +1,7 @@
 import videojs from 'video.js';
 import type Player from 'video.js/dist/types/player';
 import type PluginType from 'video.js/dist/types/plugin';
-import type QualityLevelList from 'videojs-contrib-quality-levels/dist/types/quality-level-list';
+import type { QualityLevelList } from './qualityLevels';
 import type { QualityMenuButton } from './components/QualityMenuButton';
 import './components/QualityMenuButton';
 import './registerQualityLevels';
@@ -66,7 +66,7 @@ export class QualityButtonPlugin extends Plugin {
     this._qualityButton.update();
   }
 
-  dispose() {
+  override dispose() {
     // @ts-expect-error - controlBar type is missing.
     const controlBar = this._player.controlBar;
 

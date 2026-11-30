@@ -188,8 +188,6 @@ export type CeeblueURLSource = CeeblueAutoURLSource | CeeblueHTTPURLSource | Cee
  * General SourceController settings.
  */
 export type CeeblueSettings = {
-  autoRetry?: true;
-  autoFallback?: true;
   /**
    * Global DRM configuration applied to DRM-capable protocols unless overridden.
    */

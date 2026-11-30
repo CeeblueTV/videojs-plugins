@@ -4,8 +4,14 @@ import {
   CeeblueCloudSource,
   CeeblueAutoURLSource,
   expandSourcesToVideoJSSources,
-  determineSourceTypeFromURL
+  determineSourceTypeFromURL,
+  type VideojsSourceObject
 } from './sources';
+
+// WebRTC sources have no keySystems
+function keySystemsOf(source: VideojsSourceObject | undefined) {
+  return source && 'keySystems' in source ? source.keySystems : undefined;
+}
 
 describe('sources', () => {
   describe('protocols', () => {
@@ -194,7 +200,7 @@ describe('sources', () => {
           }
         }
       });
-      expect(result[0]?.keySystems?.['com.widevine.alpha']).not.toHaveProperty('audioRobustness');
+      expect(keySystemsOf(result[0])?.['com.widevine.alpha']).not.toHaveProperty('audioRobustness');
     });
 
     it('should drop FairPlay key systems from DASH sources (FairPlay is HLS-only)', () => {
@@ -212,10 +218,10 @@ describe('sources', () => {
       });
 
       // HLS keeps FairPlay.
-      expect(hls?.keySystems).toHaveProperty('com.apple.fps');
+      expect(keySystemsOf(hls)).toHaveProperty('com.apple.fps');
       // DASH drops it but keeps Widevine.
-      expect(dash?.keySystems).toHaveProperty('com.widevine.alpha');
-      expect(dash?.keySystems).not.toHaveProperty('com.apple.fps');
+      expect(keySystemsOf(dash)).toHaveProperty('com.widevine.alpha');
+      expect(keySystemsOf(dash)).not.toHaveProperty('com.apple.fps');
     });
 
     it('should drop keySystems entirely from a DASH source configured with only FairPlay', () => {
@@ -261,7 +267,7 @@ describe('sources', () => {
         sourceType: 'dash',
         keySystems: { 'com.widevine.alpha': 'https://widevine.example.com' }
       });
-      expect(result[3]?.keySystems).not.toHaveProperty('com.apple.fps');
+      expect(keySystemsOf(result[3])).not.toHaveProperty('com.apple.fps');
     });
 
     it('should pass DRM keySystems through WRTS URL sources', () => {
@@ -295,7 +301,7 @@ describe('sources', () => {
         sourceType: 'dash',
         keySystems: { 'com.widevine.alpha': 'https://widevine.example.com' }
       });
-      expect(dashResult[0]?.keySystems).not.toHaveProperty('com.apple.fps');
+      expect(keySystemsOf(dashResult[0])).not.toHaveProperty('com.apple.fps');
       expect(wrtsResult[0]).toMatchObject({
         sourceType: 'wrts',
         keySystems
@@ -437,7 +443,7 @@ describe('sources', () => {
         sourceType: 'dash',
         keySystems: { 'com.widevine.alpha': 'https://widevine.example.com' }
       });
-      expect(result[2]?.keySystems).not.toHaveProperty('com.apple.fps');
+      expect(keySystemsOf(result[2])).not.toHaveProperty('com.apple.fps');
     });
   });
 });

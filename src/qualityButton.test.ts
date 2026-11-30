@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import videojs from 'video.js';
-import type Player from 'video.js/dist/types/player';
 import './plugin';
 import { QualityButtonPlugin } from './qualityButton';
+import type { PlayerWithQualityLevels } from './ceeblue';
 
-interface PlayerWithQualityButton extends Player {
+type PlayerWithQualityButton = PlayerWithQualityLevels & {
   qualityButton: () => QualityButtonPlugin;
-}
+};
 
 describe('QualityButtonPlugin', () => {
   let player: PlayerWithQualityButton;
