@@ -502,6 +502,36 @@
       }
       .tab-body { padding-top: 10px; min-height: 14rem; }
 
+      /* Side-by-side layout (?sidePanel): the toggle is only offered on wide screens. */
+      .layout-btn {
+        display: none;
+        margin-left: auto; align-self: center;
+        background: none; border: none;
+        color: var(--txt-m); font-size: 14px;
+        padding: 4px 8px; cursor: pointer;
+        transition: color var(--t);
+      }
+      .layout-btn:hover { color: var(--txt-2); }
+      .layout-btn.on { color: var(--accent); }
+      @media (min-width: 1200px) {
+        .layout-btn { display: inline-flex; }
+        html.layout-side .shell {
+          max-width: 1600px;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          column-gap: 18px;
+          align-items: start;
+        }
+        html.layout-side .shell > * { grid-column: 1; }
+        html.layout-side .shell > .hdr { grid-column: 1 / -1; }
+        html.layout-side .shell > .stage-panel {
+          grid-column: 2;
+          grid-row: 2 / span 4;
+          align-self: stretch;
+          min-width: 0;
+        }
+      }
+
       /* ── Stats ── */
       .stats-list {
         background: transparent;
@@ -545,11 +575,17 @@
         min-height: 12rem; max-height: 18rem;
         overflow: auto;
         font-family: var(--f-mono); font-size: 11.5px;
-        padding: 10px 12px;
-        white-space: pre-wrap;
         color: var(--txt-2);
       }
-      .msg-empty { color: var(--txt-m); font-style: italic; }
+      .msg-empty { padding: 10px 12px; color: var(--txt-m); font-style: italic; }
+      .msg-row {
+        padding: 4px 12px;
+        border-bottom: 1px solid var(--border);
+        white-space: pre; min-width: max-content; line-height: 1.45;
+      }
+      .msg-row:last-child { border-bottom: none; }
+      .msg-track { color: var(--accent-b); font-weight: 500; }
+      .msg-time { color: var(--txt-m); }
 
       /* ── Modal ── */
       .modal-back {
@@ -608,6 +644,8 @@
         display: flex; align-items: center; gap: 6px;
       }
       .modal-section-hd i { color: var(--accent); font-size: 11px; }
+      .modal-section-hd.collapsible { cursor: pointer; user-select: none; }
+      .modal-section-hd .modal-section-caret { margin-left: auto; color: var(--txt-m); }
       .modal-hint {
         font-size: 11.5px; color: var(--txt-2);
         margin-bottom: 12px; padding: 8px 11px;
@@ -761,6 +799,16 @@
           <option v-for="proto in enabledProtocols" :key="proto.id" :value="proto.id">{{ proto.label }}</option>
         </select>
 
+        <select v-if="showRateOverride" class="sel proto-select" v-model="rateOverride" @change="onRateOverride"
+          title="Force a fixed playback rate for testing; 'auto' restores WRTS adaptive rate">
+          <option value="auto">Rate: auto</option>
+          <option value="x0.84">Rate: 0.84×</option>
+          <option value="x0.92">Rate: 0.92×</option>
+          <option value="x1">Rate: 1.00×</option>
+          <option value="x1.08">Rate: 1.08×</option>
+          <option value="x1.16">Rate: 1.16×</option>
+        </select>
+
         <button class="btn" title="Open protocol & DRM settings"
           v-on:click="openSettings()">
           <i class="fas fa-cog"></i>
@@ -817,7 +865,7 @@
       </div>
 
       <!-- Tabs (Graph / Messages) -->
-      <div class="gap-panel">
+      <div class="gap-panel stage-panel">
         <div class="tab-bar">
           <button class="tab-btn" :class="{ on: bottomPanelTab === 'graph' }"
             @click="bottomPanelTab = 'graph'">Graph</button>
@@ -825,6 +873,11 @@
             @click="bottomPanelTab = 'messages'">
             Messages
             <span class="tab-badge" v-if="pendingMessageCount > 0">{{ pendingMessageCount }}</span>
+          </button>
+          <button class="layout-btn" :class="{ on: sidePanel }"
+            :title="sidePanel ? 'Dock the panel to the bottom' : 'Dock the panel to the right (side-by-side)'"
+            @click="toggleSidePanel()">
+            <i class="fas fa-columns"></i>
           </button>
         </div>
 
@@ -848,8 +901,11 @@
           <!-- Messages -->
           <div v-show="bottomPanelTab === 'messages'">
             <div class="msg-box">
-              <span v-if="!dataMessages" class="msg-empty">No messages yet.</span>
-              <template v-else>{{ dataMessages }}</template>
+              <div class="msg-empty" v-if="messages.length === 0">No messages yet.</div>
+              <div v-for="(message, idx) in messages" :key="idx" class="msg-row">
+                <span class="msg-track">[{{ message.track }}]</span>
+                <span class="msg-time"> {{ message.receivedAt }} </span>{{ message.text }}
+              </div>
             </div>
           </div>
         </div>
@@ -904,12 +960,14 @@
                 </div>
               </div>
 
-              <!-- Global content protection -->
+              <!-- Global content protection (collapsed by default when no license is set) -->
               <div class="modal-section">
-                <div class="modal-section-hd">
+                <div class="modal-section-hd collapsible" @click="showContentProtection = !showContentProtection">
                   <i class="fas fa-shield-alt"></i> Global content protection (key systems)
+                  <i class="fas modal-section-caret"
+                    :class="showContentProtection ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
                 </div>
-                <div class="drm-grid">
+                <div class="drm-grid" v-show="showContentProtection">
                   <div class="proto-field drm-field-full">
                     <span class="lbl">Widevine license URL</span>
                     <input class="inp" type="text" :disabled="!isStopped()"
@@ -1123,6 +1181,7 @@
     import '../dist/videojs-plugins.js';
 
     const Ceeblue = videojs.getPlugin('ceeblue');
+    const options = Util.options();
 
     const PlayState = {
       PLAYING: 'PLAYING',
@@ -1216,11 +1275,137 @@
       return Object.keys(out).length ? out : undefined;
     }
 
+    // On-screen log overlay for on-device debugging (e.g. Android with no working
+    // chrome://inspect). Append `?debugoverlay` to the URL to enable. Captures console
+    // output (videojs.log routes through the console too) into a copyable panel.
+    function setupDebugOverlay() {
+      const PANEL_VH = 40; // expanded height
+      const MAX_ROWS = 500; // cap retained log rows to avoid unbounded DOM/memory growth
+      const panel = document.createElement('div');
+
+      panel.style.cssText =
+        'position:fixed;bottom:0;left:0;right:0;z-index:99999;' +
+        'background:rgba(0,0,0,.85);font:11px/1.35 monospace;';
+      const header = document.createElement('div');
+
+      header.style.cssText =
+        'display:flex;gap:8px;align-items:center;padding:3px 6px;' +
+        'background:#111;color:#ccc;border-top:1px solid #333;cursor:pointer;user-select:none';
+      const title = document.createElement('span');
+
+      title.textContent = '▾ debug logs';
+      title.style.flex = '1';
+      const copyBtn = document.createElement('button');
+
+      copyBtn.textContent = 'copy';
+      copyBtn.style.cssText = 'font:11px monospace';
+      const clearBtn = document.createElement('button');
+
+      clearBtn.textContent = 'clear';
+      clearBtn.style.cssText = 'font:11px monospace';
+      const box = document.createElement('div');
+
+      box.style.cssText =
+        'overflow:auto;color:#9f9;padding:4px 6px;white-space:pre-wrap;word-break:break-word;' +
+        'height:' + PANEL_VH + 'vh';
+      header.append(title, copyBtn, clearBtn);
+      panel.append(header, box);
+
+      let collapsed = false;
+      const apply = () => {
+        box.style.display = collapsed ? 'none' : 'block';
+        title.textContent = (collapsed ? '▸' : '▾') + ' debug logs';
+        document.body.style.paddingBottom = collapsed ? '26px' : 'calc(' + PANEL_VH + 'vh + 26px)';
+      };
+
+      header.onclick = (e) => {
+        if (e.target === clearBtn || e.target === copyBtn) {
+          return;
+        }
+        collapsed = !collapsed;
+        apply();
+      };
+      clearBtn.onclick = () => { box.textContent = ''; };
+      copyBtn.onclick = () => {
+        const text = Array.from(box.children).map((r) => r.textContent).join('\n');
+        const done = (ok) => {
+          copyBtn.textContent = ok ? 'copied!' : 'copy failed';
+          setTimeout(() => { copyBtn.textContent = 'copy'; }, 1500);
+        };
+
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(() => done(true), () => done(false));
+        } else {
+          const ta = document.createElement('textarea');
+
+          ta.value = text;
+          ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          let ok = false;
+
+          try { ok = document.execCommand('copy'); } catch (_) { /* ignore */ }
+          document.body.removeChild(ta);
+          done(ok);
+        }
+      };
+
+      const ready = () => { document.body.appendChild(panel); apply(); };
+
+      document.readyState === 'loading' ? addEventListener('DOMContentLoaded', ready) : ready();
+
+      const appendRow = (level, args) => {
+        const line = args
+          .map((a) => (typeof a === 'object' && a !== null ? Util.stringify(a) : String(a)))
+          .join(' ');
+        const row = document.createElement('div');
+
+        row.style.color = level === 'error' ? '#f55' : level === 'warn' ? '#fd5' : '#9f9';
+        const d = new Date();
+        const ts =
+          String(d.getHours()).padStart(2, '0') + ':' +
+          String(d.getMinutes()).padStart(2, '0') + ':' +
+          String(d.getSeconds()).padStart(2, '0') + '.' +
+          String(d.getMilliseconds()).padStart(3, '0');
+
+        row.textContent = `${ts} [${level}] ${line}`;
+        const slack = 4; // px tolerance for "at bottom"
+        const wasAtBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - slack;
+        const sel = window.getSelection();
+        const selecting = sel && !sel.isCollapsed && box.contains(sel.anchorNode);
+
+        box.appendChild(row);
+        while (box.childElementCount > MAX_ROWS) {
+          box.removeChild(box.firstChild);
+        }
+        if (wasAtBottom && !selecting) {
+          box.scrollTop = box.scrollHeight;
+        }
+      };
+
+      // Mirror the console into the panel without silencing the real console.
+      for (const level of ['log', 'info', 'warn', 'error']) {
+        const original = typeof console[level] === 'function' ? console[level].bind(console) : () => {};
+
+        console[level] = (...args) => {
+          original(...args);
+          appendRow(level, args);
+        };
+      }
+    }
+
+    // On-screen log overlay for on-device debugging (e.g. Android with no working
+    // chrome://inspect). Append `?debugoverlay` to the URL to enable.
+    if (options.debugoverlay) {
+      setupDebugOverlay();
+    }
+
     // /!\ keep this outside of the app to avoid issues with vuejs proxying)
     let player = null; // the videojs Player
     let textTracksBound = false;
 
-    createApp({
+    const app = createApp({
       data() {
         return {
           PlayState,
@@ -1237,6 +1422,14 @@
           videobutton: true,
           retryCount: 0,
           auto: true,
+          // On-screen debug log overlay (?debugoverlay).
+          debugoverlay: false,
+          // Dock the metrics panel to the right on wide screens (?sidePanel).
+          sidePanel: false,
+          // Manual playback-rate override for testing (?playbackRate=auto|x<rate>). 'auto'
+          // hands control back to the WRTS adaptive rate; the selector shows only when set.
+          rateOverride: 'auto',
+          showRateOverride: false,
 
           // Theme (fall back to the OS preference when nothing is stored)
           theme: localStorage.getItem('vjs-ceeblue-theme')
@@ -1254,11 +1447,13 @@
 
           // UI tabs / messages
           bottomPanelTab: 'graph',
-          dataMessages: '',
+          messages: [],
           pendingMessageCount: 0,
 
           // Settings modal
           showSettings: false,
+          // Global content-protection section starts collapsed unless a license is configured.
+          showContentProtection: false,
 
           // WebRTC signaling
           webrtcSignaling: 'ceeblue-ws',
@@ -1343,11 +1538,14 @@
         },
         enabledProtocols() {
           return this.protocolsConfig.filter((proto) => proto.enabled);
+        },
+        hasGlobalLicense() {
+          const cp = this.globalContentProtection;
+
+          return !!(cp.widevineLicense || cp.playreadyLicense || cp.fairplayLicense);
         }
       },
       created() {
-        const options = Util.options();
-
         const host = options.host;
         this.host = new NetAddress(host || location.host, 443);
         this.streamName = options.stream;
@@ -1356,6 +1554,10 @@
         this.audioTrack = options.audio;
         this.videoTrack = options.video;
         this.selectedSource = options.protocol || '';
+        this.debugoverlay = !!options.debugoverlay;
+        this.sidePanel = !!options.sidePanel;
+        this.rateOverride = (typeof options.playbackRate === 'string' && options.playbackRate) || 'auto';
+        this.showRateOverride = options.playbackRate != null;
         this.webrtcSignaling = (host && host.toLowerCase().startsWith('http')) ? 'whip' : 'ceeblue-ws';
 
         // Everything else is encoded as a single base64 JSON blob in `settings`.
@@ -1418,6 +1620,8 @@
         }
 
         this.applyWrtsNetworkProfile();
+        // Apply the initial side-by-side layout (from ?sidePanel); the CSS only splits on wide screens.
+        document.documentElement.classList.toggle('layout-side', this.sidePanel);
       },
       mounted() {
         // Stats wiring (same setup as before)
@@ -1520,6 +1724,10 @@
           if (nextTab === 'messages') {
             this.pendingMessageCount = 0;
           }
+        },
+        sidePanel(value) {
+          // The CSS only splits into two columns on wide screens; this just flags <html>.
+          document.documentElement.classList.toggle('layout-side', value);
         }
       },
       methods: {
@@ -1538,6 +1746,9 @@
 
         // ── Settings modal ──
         openSettings() {
+          // Expand content protection only when a license is already configured; otherwise
+          // keep it minimized to reduce clutter for the common no-DRM case.
+          this.showContentProtection = this.hasGlobalLicense;
           this.showSettings = true;
         },
         closeSettings() {
@@ -1599,6 +1810,9 @@
           if (this.accessToken) params.set('token', this.accessToken);
           if (this.audioTrack) params.set('audio', String(this.audioTrack));
           if (this.videoTrack) params.set('video', String(this.videoTrack));
+          if (this.debugoverlay) params.set('debugoverlay', '');
+          if (this.sidePanel) params.set('sidePanel', '');
+          if (this.showRateOverride) params.set('playbackRate', this.rateOverride);
 
           params.set('settings', utf8ToBase64Url(JSON.stringify(this.buildSettings())));
 
@@ -1657,11 +1871,18 @@
 
           this.download('stats.csv', csv, 'text/csv;charset=utf-8;');
         },
-        appendMessage(message) {
-          const currentLines = this.dataMessages ? this.dataMessages.split(/\r\n|\r|\n/) : [];
-          const nextLines = [...currentLines, message].filter(Boolean).slice(-20);
+        formatReceptionTime(date = new Date()) {
+          const pad = (n, w = 2) => String(n).padStart(w, '0');
 
-          this.dataMessages = nextLines.join('\n');
+          return pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':'
+            + pad(date.getSeconds()) + '.' + pad(date.getMilliseconds(), 3);
+        },
+        appendMessage(track, text) {
+          // Keep a bounded, structured log so the shared .msg-row component can render it.
+          this.messages.push({ track, receivedAt: this.formatReceptionTime(), text });
+          if (this.messages.length > 200) {
+            this.messages.splice(0, this.messages.length - 200);
+          }
 
           if (this.bottomPanelTab !== 'messages') {
             this.pendingMessageCount += 1;
@@ -1734,7 +1955,11 @@
               nativeControlsForTouch: false,
               vhs: { overrideNative: true },
               nativeAudioTracks: false,
-              nativeVideoTracks: false
+              nativeVideoTracks: false,
+              // Force Video.js emulated text tracks. Native TextTracks (Safari/macOS)
+              // expose addEventListener but not videojs's .on(), and their cuechange
+              // only fires when not disabled — emulated tracks behave consistently.
+              nativeTextTracks: false
             }
           };
         },
@@ -1946,7 +2171,7 @@
             setTimeout(() => this.bindTechEvents(), 0);
 
             if (source) {
-              this.dataMessages = '';
+              this.messages = [];
               this.pendingMessageCount = 0;
               this.resetMetrics(true);
             } else {
@@ -1965,6 +2190,7 @@
           player.on('loadedmetadata', () => {
             this.syncPlaybackState(PlayState.PLAYING);
             this.updateQualityFromLevels();
+            this.applyRateOverride();
           });
 
           if (typeof player.qualityLevels === 'function') {
@@ -1974,16 +2200,23 @@
           }
 
           if (!textTracksBound) {
-            player.textTracks().on('addtrack', (e) => {
+            // Use addEventListener rather than videojs's .on(): native TextTrack /
+            // TextTrackList objects (Safari/macOS) don't have .on(), while videojs's
+            // emulated ones alias addEventListener to on() — so this works for both.
+            player.textTracks().addEventListener('addtrack', (e) => {
               const track = e.track;
 
-              track.on('cuechange', () => {
-                const cue = track.activeCues[0];
+              if (!track || typeof track.addEventListener !== 'function') {
+                return;
+              }
+
+              track.addEventListener('cuechange', () => {
+                const cue = track.activeCues && track.activeCues[0];
 
                 if (!cue) return;
-                const label = track.label ? '[' + track.label + ']' : '[' + cue.startTime.toFixed(3) + ']';
+                const label = track.label || cue.startTime.toFixed(3);
 
-                this.appendMessage(label + ' ' + cue.text);
+                this.appendMessage(label, cue.text);
               });
             });
             textTracksBound = true;
@@ -2044,6 +2277,37 @@
           if (wrtsPlayer && typeof wrtsPlayer.goLive === 'function') {
             wrtsPlayer.goLive();
           }
+        },
+        toggleSidePanel() {
+          this.sidePanel = !this.sidePanel; // the sidePanel watcher flags <html> for the CSS split
+          this.updateURL();
+        },
+        onRateOverride() {
+          this.applyRateOverride();
+          this.updateURL();
+        },
+        applyRateOverride() {
+          const rate = this.rateOverride === 'auto' ? null : Number(this.rateOverride.slice(1));
+
+          if (rate != null && typeof player?.playbackRate === 'function') {
+            player.playbackRate(rate);
+          }
+
+          // WRTS drives its own rate: its default onBufferChange calls adjustPlaybackRate to
+          // track the live edge. Replace that hook to honor the override (a fixed rate) or
+          // restore adaptive rate for 'auto'.
+          const wrtsPlayer = this.getCurrentWrtsSource()?.wrtsPlayer;
+
+          if (!wrtsPlayer) {
+            return;
+          }
+          wrtsPlayer.onBufferChange = rate == null
+            ? () => wrtsPlayer.adjustPlaybackRate()
+            : () => {
+                if (typeof player?.playbackRate === 'function' && player.playbackRate() !== rate) {
+                  player.playbackRate(rate);
+                }
+              };
         },
 
         // ── WRTS real-time settings ──
