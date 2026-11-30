@@ -412,7 +412,8 @@
                 <span class="lbl lbl-row">
                   Protocol
                   <span class="chip" v-if="source">playing {{ protocolLabel(source) }}</span>
-                  <span class="chip" v-else-if="!selectedSource">fallback {{ enabledProtocols.map(p => p.label).join(' → ') }}</span>
+                  <span class="chip" v-else-if="auto">fallback {{ protocolOrder.map(protocolLabel).join(' → ') }}</span>
+                  <span class="chip" v-else>no fallback</span>
                 </span>
                 <div class="proto-seg" role="radiogroup" aria-label="Protocol">
                   <button role="radio" :aria-checked="!selectedSource" title="Auto: the fallback order of the settings"
@@ -1229,6 +1230,10 @@
         enabledProtocols() {
           return this.protocolsConfig.filter((proto) => proto.enabled);
         },
+        // The order the plugin tries the protocols in, the picked one first
+        protocolOrder() {
+          return this.getEnabledProtocols(this.selectedSource);
+        },
         // Running protocol, otherwise the one picked
         currentProtocol() {
           return this.source || this.selectedSource;
@@ -1990,10 +1995,11 @@
             if (source) {
               this.resetMessages();
               this.resetMetrics(true);
+              this.source = source.sourceType || this.getCurrentProtocol();
             } else {
+              // stop() keeps the plugin's currentSource, don't read it back
               this.syncPlaybackState(PlayState.STOPPED);
             }
-            this.source = source?.sourceType || this.getCurrentProtocol();
             if (this.activeBottomTab === 'timeline' && !this.isWrtsRelevant()) {
               this.activeBottomTab = 'graph';
             }
