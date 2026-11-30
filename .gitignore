@@ -35,3 +35,6 @@ test/dist/
 
 __screenshots__
 coverage/
+
+# AI
+CLAUDE.md
