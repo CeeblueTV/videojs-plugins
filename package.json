@@ -35,6 +35,7 @@
     "build:js": "rollup -c rollup.config.ts",
     "clean": "rm -rf ./dist ./test/dist ./cjs ./es && mkdir -p ./dist ./test/dist ./cjs ./es",
     "lint": "eslint .",
+    "typecheck": "tsc -p .",
     "test": "vitest run --project ci",
     "test:browser": "vitest run --project browser",
     "test:chrome": "TEST_BROWSER=chrome vitest run --project browser",
