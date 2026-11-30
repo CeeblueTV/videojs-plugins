@@ -1,5 +1,0 @@
-name = "videojs-ceebue-plugins-docs"
-pages_build_output_dir = "docs/.vitepress/dist"
-
-[vars]
-NODE_VERSION = "23.6.0"
