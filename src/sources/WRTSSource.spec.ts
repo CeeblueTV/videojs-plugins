@@ -1,6 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { Metadata } from '@ceeblue/wrts-client';
 import { enrichWRTSKeySystemsWithMetadata } from './WRTSDRM';
+import { WRTSSource } from './WRTSSource';
+
+describe('WRTSSource.bufferLimitHigh', () => {
+  // The setter only forwards to the wrts-client Player, no need to start a playback
+  function sourceWithPlayer() {
+    const source = Object.create(WRTSSource.prototype) as WRTSSource;
+
+    source.wrtsPlayer = { bufferLimitHigh: 1000 } as WRTSSource['wrtsPlayer'];
+    return source;
+  }
+
+  it('sets a fixed maximum', () => {
+    const source = sourceWithPlayer();
+
+    source.bufferLimitHigh = 800;
+    expect(source.wrtsPlayer.bufferLimitHigh).toBe(800);
+  });
+
+  it('forwards undefined to go back to the automatic maximum', () => {
+    const source = sourceWithPlayer();
+
+    source.bufferLimitHigh = undefined;
+    expect(source.wrtsPlayer.bufferLimitHigh).toBeUndefined();
+  });
+});
 
 describe('enrichWRTSKeySystemsWithMetadata', () => {
   const metadata = new Metadata({

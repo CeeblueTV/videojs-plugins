@@ -204,7 +204,7 @@ Low buffer threshold in milliseconds.
 
 #### **bufferLimitHigh**
 
-High buffer threshold in milliseconds.
+High buffer threshold in milliseconds. When unset, WRTS computes it from `bufferLimitLow` and the network conditions. During playback, assigning `undefined` to `tech.wrts.bufferLimitHigh` goes back to this automatic mode.
 
 #### **reliable**
 

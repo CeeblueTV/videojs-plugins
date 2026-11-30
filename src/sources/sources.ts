@@ -85,7 +85,7 @@ export type CeeblueWRTSSettings = {
    */
   bufferLimitLow?: number;
   /**
-   * High buffer threshold in milliseconds.
+   * High buffer threshold in milliseconds. Unset, it's computed from bufferLimitLow and the network conditions.
    */
   bufferLimitHigh?: number;
   /**

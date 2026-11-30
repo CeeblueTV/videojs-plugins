@@ -32,11 +32,8 @@ export class WRTSSource {
     return this.wrtsPlayer.bufferLimitHigh;
   }
 
+  // undefined lets wrts-client compute the maximum from bufferLimitLow and the network
   set bufferLimitHigh(value: number | undefined) {
-    if (value === undefined) {
-      return;
-    }
-
     this.wrtsPlayer.bufferLimitHigh = value;
   }
 
