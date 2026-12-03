@@ -9,6 +9,35 @@ export type WebRTCSourceOptions = {
 }
 
 /**
+ * The custom ICE server of a source: `iceServers` from the plugin, `iceservers` from a `<source>` tag
+ * attribute (a JSON string) or the legacy `iceserver`.
+ */
+export function iceServerOf(source: object): RTCIceServer | undefined {
+  const options = source as Record<string, unknown>;
+
+  for (const key of ['iceServers', 'iceservers', 'iceserver']) {
+    let value = options[key];
+
+    if (typeof value === 'string') {
+      try {
+        value = JSON.parse(value);
+      } catch (error) {
+        videojs.log.warn(`Malformed JSON in ${key}`, error);
+        continue;
+      }
+    }
+
+    const iceServer = Array.isArray(value) ? value[0] : value;
+
+    if (iceServer && typeof iceServer === 'object') {
+      return iceServer as RTCIceServer;
+    }
+  }
+
+  return void 0;
+}
+
+/**
  * An advanced Video.js plugin for playing WebRTC stream from Ceeblue cloud.
  *
  */
@@ -107,10 +136,12 @@ export class WebRTCSource {
     // temporary fix
     const url = new URL(source.src);
 
+    // host keeps a custom port, the query carries the access token (id)
     this.webRTCPlayer.start({
-      endPoint: url.hostname,
+      endPoint: url.host,
       streamName: url.pathname.split('/').pop() ?? '',
-      iceServer: source?.iceServers?.[0] ?? this.defaultICEServer(source.src)
+      iceServer: iceServerOf(source) ?? this.defaultICEServer(source.src),
+      query: url.searchParams
     });
 
     // Create the tracks controller

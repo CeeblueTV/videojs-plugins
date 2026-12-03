@@ -14,22 +14,26 @@ const SourceHandler = {
   name: 'ceeblue/videojs-plugins',
   VERSION: __libVersion__,
   canHandleSource(srcObj: VideojsSourceObject) {
-    let type: string | void = srcObj.type;
+    const determined = !srcObj.type || !srcObj.sourceType ? determineSourceTypeFromURL(srcObj.src) : void 0;
 
-    if (!type || !srcObj.sourceType) {
-      const determined = determineSourceTypeFromURL(srcObj.src);
-
-      type = determined?.type;
-      if (determined?.sourceType) {
-        srcObj.sourceType = determined.sourceType;
-      }
+    if (determined && !srcObj.sourceType) {
+      // The source object comes from player.src(), its sourceType is only known now
+      (srcObj as { sourceType?: string }).sourceType = determined.sourceType;
     }
 
     if (srcObj.sourceType === 'wrts') {
       return 'probably';
     }
 
-    return SourceHandler.canPlayType(type);
+    // The caller's MIME type wins: a typed MP4 or third-party HLS/DASH source is left to the other handlers
+    const type = srcObj.type || determined?.type;
+
+    if (type) {
+      return SourceHandler.canPlayType(type);
+    }
+
+    // Untyped and not recognized: as before, only try http(s) and ws(s) URLs over WebRTC
+    return /^(http|ws)s?:/i.test(srcObj.src) ? 'maybe' : '';
   },
   handleSource(source: VideojsWebRTCSourceObject | VideojsWRTSSourceObject, tech: Tech, options: Record<string, unknown> = {}) {
     const localOptions = videojs.obj.merge(videojs.options, options);

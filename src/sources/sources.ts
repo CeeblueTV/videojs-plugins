@@ -413,6 +413,7 @@ function expandSourceToURLSource(source: CeeblueSource, globalKeySystems?: Ceebl
       type?: string;
       sourceType?: protocol;
       keySystems?: CeeblueDRMKeySystems;
+      iceServers?: RTCIceServer[];
       bufferLimitLow?: number;
       bufferLimitHigh?: number;
       reliable?: boolean;
@@ -436,6 +437,14 @@ function expandSourceToURLSource(source: CeeblueSource, globalKeySystems?: Ceebl
           urlSource.keySystems = source.keySystems;
         } else if (globalKeySystems !== undefined) {
           urlSource.keySystems = globalKeySystems;
+        }
+      }
+
+      if (source.type === 'webrtc') {
+        const webrtcSource = source as CeeblueWebRTCURLSource;
+
+        if (webrtcSource.iceServers !== undefined) {
+          urlSource.iceServers = webrtcSource.iceServers;
         }
       }
 
@@ -477,12 +486,14 @@ function expandSourceToURLSource(source: CeeblueSource, globalKeySystems?: Ceebl
     if (!('type' in source) || !source.type) {
       const determined = determineSourceTypeFromURL(source.url);
 
-      if (
-        determined &&
-        (determined.sourceType === 'hls' || determined.sourceType === 'llhls' || determined.sourceType === 'dash' || determined.sourceType === 'wrts') &&
-        globalKeySystems !== undefined
-      ) {
-        urlSource.keySystems = globalKeySystems;
+      if (determined) {
+        // Lets the DRM normalization and the protocol list apply to detected URLs too
+        urlSource.sourceType = determined.sourceType;
+        urlSource.type ||= determined.type;
+
+        if (determined.sourceType !== 'webrtc' && globalKeySystems !== undefined) {
+          urlSource.keySystems = globalKeySystems;
+        }
       }
     }
 
@@ -494,6 +505,22 @@ function expandSourceToURLSource(source: CeeblueSource, globalKeySystems?: Ceebl
   }
 
   return buildCloudSource(source, globalKeySystems);
+}
+
+/**
+ * Appends the custom query and the access token (`id`) of a cloud source to a URL.
+ */
+function withQuery(url: string, source: CeeblueCloudSource): string {
+  // A copy, the caller's query is shared by every protocol of the source
+  const query = new URLSearchParams(source.query);
+
+  if (source.accessToken) {
+    query.set('id', source.accessToken);
+  }
+
+  const search = query.toString();
+
+  return search ? `${url}?${search}` : url;
 }
 
 function buildCloudSource(source: CeeblueCloudSource, globalKeySystems?: CeeblueDRMKeySystems): VideojsSourceObject[] {
@@ -550,18 +577,8 @@ function buildCloudSource(source: CeeblueCloudSource, globalKeySystems?: Ceeblue
       url += `/${index}`;
     }
 
-    const query = source.query || new URLSearchParams();
-
-    if (source.accessToken) {
-      query.set('id', source.accessToken);
-    }
-
-    if (query.toString().length > 0) {
-      url += `?${query.toString()}`;
-    }
-
     const sourceObject: VideojsHTTPSourceObject = {
-      src: url,
+      src: withQuery(url, source),
       type,
       sourceType: proto
     };
@@ -590,7 +607,7 @@ function buildWebRTCSource(source: CeeblueCloudSource): VideojsWebRTCSourceObjec
   }
 
   const sourceObject: VideojsWebRTCSourceObject = {
-    src: `${proto}://${source.endPoint}/webrtc/${source.streamName}`,
+    src: withQuery(`${proto}://${source.endPoint}/webrtc/${source.streamName}`, source),
     sourceType: 'webrtc',
     type: mimeType
   };
@@ -603,20 +620,9 @@ function buildWebRTCSource(source: CeeblueCloudSource): VideojsWebRTCSourceObjec
 }
 
 function buildWRTSSource(source: CeeblueCloudSource, globalKeySystems?: CeeblueDRMKeySystems): VideojsWRTSSourceObject {
-  let url = `https://${source.endPoint}/wrts/${source.streamName}/index.json`;
-  const query = source.query || new URLSearchParams();
   const wrtsSettings = source.settings?.wrts;
-
-  if (source.accessToken) {
-    query.set('id', source.accessToken);
-  }
-
-  if (query.toString().length > 0) {
-    url += `?${query.toString()}`;
-  }
-
   const sourceObject: VideojsWRTSSourceObject = {
-    src: url,
+    src: withQuery(`https://${source.endPoint}/wrts/${source.streamName}/index.json`, source),
     type: 'application/json',
     sourceType: 'wrts'
   };

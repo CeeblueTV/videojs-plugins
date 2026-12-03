@@ -445,5 +445,50 @@ describe('sources', () => {
       });
       expect(keySystemsOf(result[2])).not.toHaveProperty('com.apple.fps');
     });
+
+    it('should add the access token and query to every protocol, WebRTC included, keeping the port', () => {
+      const query = new URLSearchParams({ foo: 'bar' });
+      const result = expandSourcesToVideoJSSources({
+        endPoint: 'example.com:8443',
+        streamName: 'stream',
+        accessToken: 'tok',
+        query,
+        protocols: ['webrtc', 'hls']
+      });
+
+      expect(result[0]?.src).toBe('wss://example.com:8443/webrtc/stream?foo=bar&id=tok');
+      expect(result[1]?.src).toBe('https://example.com:8443/hls/stream/index.m3u8?foo=bar&id=tok');
+      // The caller's query is left untouched
+      expect(query.toString()).toBe('foo=bar');
+    });
+
+    it('should set the type of URL sources detected from their path, so their DRM is normalized', () => {
+      const result = expandSourcesToVideoJSSources({
+        url: 'https://example.com/cmaf/stream/index.mpd',
+        keySystems: {
+          'com.widevine.alpha': 'https://widevine.example.com',
+          'com.apple.fps': {
+            certificateUri: 'https://fps.example.com/cert',
+            licenseUri: 'https://fps.example.com/license'
+          }
+        }
+      });
+
+      expect(result[0]).toMatchObject({ sourceType: 'dash', type: 'application/dash+xml' });
+      expect(keySystemsOf(result[0])).toHaveProperty('com.widevine.alpha');
+      // DASH drops FairPlay
+      expect(keySystemsOf(result[0])).not.toHaveProperty('com.apple.fps');
+    });
+
+    it('should keep the ICE servers of WebRTC URL sources', () => {
+      const iceServers = [{ urls: 'turn:turn.example.com:3478', username: 'user', credential: 'pass' }];
+      const result = expandSourcesToVideoJSSources({
+        url: 'wss://example.com/webrtc/stream',
+        type: 'webrtc',
+        iceServers
+      });
+
+      expect(result[0]).toMatchObject({ sourceType: 'webrtc', iceServers });
+    });
   });
 });
