@@ -1786,7 +1786,8 @@
             endPoint: new NetAddress(this.host.trim() || location.host, 443).toString(),
             streamName: this.streamName.trim(),
             accessToken: this.accessToken.trim() || void 0,
-            maxRetries: Number.parseInt(this.retryCount, 10) || 1,
+            // 0 retries forever, as the settings say
+            maxRetries: Number.parseInt(this.retryCount, 10) || 0,
             sourceButton: !!this.sourceButton,
             enableQualityOptions: !!this.videobutton,
             protocols: this.getEnabledProtocols(selectedSource),
