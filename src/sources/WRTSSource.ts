@@ -10,6 +10,11 @@ export type WRTSSourceOptions = {
   readonly playerId: string;
 }
 
+type PlayPauseTech = {
+  play(): unknown;
+  pause(): void;
+}
+
 /**
  * Video.js source handler for WebRTS streams.
  */
@@ -105,6 +110,7 @@ export class WRTSSource {
   private _mediaKeysInitializationAttempted = false;
   // contrib-eme options as they were before this source added its key systems, restored on dispose
   private _previousEMEOptions: { options: Record<string, unknown> | undefined } | undefined;
+  private _restorePlayPause: (() => void) | undefined;
 
   constructor(source: VideojsWRTSSourceObject, tech: Tech, options: WRTSSourceOptions) {
     this._player = videojs(options.playerId);
@@ -139,6 +145,7 @@ export class WRTSSource {
     this.wrtsPlayer.onStop = this._handleStop.bind(this);
     this.wrtsPlayer.onMetadata = this._handleMetadata.bind(this);
     this._tracksController = new WRTSTracksController(this);
+    this._routePlayPause(tech as unknown as PlayPauseTech);
     this.wrtsPlayer.start({
       endPoint: source.src
     });
@@ -222,6 +229,33 @@ export class WRTSSource {
     );
   }
 
+  /**
+   * Video.js pauses the video element directly, which wrts-client undoes as soon as new data arrives:
+   * pause and resume through wrts-client instead.
+   */
+  private _routePlayPause(tech: PlayPauseTech) {
+    const { play, pause } = tech;
+
+    tech.pause = () => {
+      if (this.wrtsPlayer.running) {
+        this.wrtsPlayer.paused = true;
+      } else {
+        pause.call(tech);
+      }
+    };
+    tech.play = () => {
+      if (!this.wrtsPlayer.running || !this.wrtsPlayer.paused) {
+        return play.call(tech);
+      }
+      this.wrtsPlayer.paused = false;
+      return void 0;
+    };
+    this._restorePlayPause = () => {
+      tech.play = play;
+      tech.pause = pause;
+    };
+  }
+
   private _applyStaticSourceSettings(source: VideojsWRTSSourceObject) {
     if (source.bufferLimitLow !== undefined) {
       this.wrtsPlayer.bufferLimitLow = source.bufferLimitLow;
@@ -269,6 +303,8 @@ export class WRTSSource {
     }
 
     this._restoreEMEOptions();
+    this._restorePlayPause?.();
+    this._restorePlayPause = void 0;
 
     if (this.wrtsPlayer) {
       this.wrtsPlayer.stop();

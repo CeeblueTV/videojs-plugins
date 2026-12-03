@@ -27,6 +27,52 @@ describe('WRTSSource.bufferLimitHigh', () => {
   });
 });
 
+describe('WRTSSource play/pause', () => {
+  function routedSource(running: boolean) {
+    const source = Object.create(WRTSSource.prototype) as WRTSSource;
+    const techPlay = vi.fn(() => Promise.resolve());
+    const techPause = vi.fn();
+    const tech = { play: techPlay, pause: techPause };
+
+    source.wrtsPlayer = { running, paused: false, stop: vi.fn() } as unknown as WRTSSource['wrtsPlayer'];
+    Object.assign(source, { _player: {} });
+    (source as unknown as { _routePlayPause(t: typeof tech): void })._routePlayPause(tech);
+    return { source, tech, techPlay, techPause };
+  }
+
+  it('pauses and resumes through wrts-client, which would otherwise restart the element', () => {
+    const { source, tech, techPlay, techPause } = routedSource(true);
+
+    tech.pause();
+    expect(source.wrtsPlayer.paused).toBe(true);
+    expect(techPause).not.toHaveBeenCalled();
+
+    tech.play();
+    expect(source.wrtsPlayer.paused).toBe(false);
+    expect(techPlay).not.toHaveBeenCalled();
+
+    // Not paused by the viewer, e.g. rebuffering: the element's play as before
+    tech.play();
+    expect(techPlay).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the element when wrts-client is not running', () => {
+    const { source, tech, techPause } = routedSource(false);
+
+    tech.pause();
+    expect(techPause).toHaveBeenCalledTimes(1);
+    expect(source.wrtsPlayer.paused).toBe(false);
+  });
+
+  it('restores the tech methods on dispose, the tech outlives the source', () => {
+    const { source, tech, techPlay, techPause } = routedSource(true);
+
+    source.dispose();
+    expect(tech.play).toBe(techPlay);
+    expect(tech.pause).toBe(techPause);
+  });
+});
+
 describe('enrichWRTSKeySystemsWithMetadata', () => {
   const metadata = new Metadata({
     tracks: [
