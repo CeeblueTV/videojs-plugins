@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Metadata } from '@ceeblue/wrts-client';
 import { enrichWRTSKeySystemsWithMetadata } from './WRTSDRM';
 import { WRTSSource } from './WRTSSource';
@@ -210,5 +210,32 @@ describe('enrichWRTSKeySystemsWithMetadata', () => {
     });
 
     expect(keySystems?.['com.widevine.alpha']).not.toHaveProperty('videoContentType');
+  });
+});
+
+describe('WRTSSource contrib-eme options', () => {
+  it('restores the player-wide options on dispose, so the next source gets only its own key systems', () => {
+    const metadata = new Metadata({
+      tracks: [{ id: 1, type: 'video', codec: 'avc1.64001f', config: '', contentProtection: 'd046a1fcfa495133a60aaca985c3204b' }],
+      contentProtection: [{
+        kid: 'd046a1fcfa495133a60aaca985c3204b',
+        scheme: 'cenc',
+        pssh: { 'edef8ba979d64acea3c827dcd51d21ed': 'AAAAP3Bzc2gAAAAA7e+LqXnWSs6jyCfc1R0h7QAAAB8=' }
+      }]
+    });
+    const eme = { options: { custom: true } as Record<string, unknown>, initializeMediaKeys: vi.fn() };
+    const source = Object.create(WRTSSource.prototype) as WRTSSource;
+
+    Object.assign(source, {
+      _player: { eme },
+      _source: { keySystems: { 'com.widevine.alpha': 'https://widevine.example.com' } },
+      _mediaKeysInitializationAttempted: false,
+      wrtsPlayer: { stop: vi.fn() }
+    });
+    (source as unknown as { _prepareEMEConfiguration(metadata: Metadata): void })._prepareEMEConfiguration(metadata);
+    expect(eme.options).toHaveProperty('keySystems');
+
+    source.dispose();
+    expect(eme.options).toEqual({ custom: true });
   });
 });

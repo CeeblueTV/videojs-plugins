@@ -103,6 +103,8 @@ export class WRTSSource {
     cmcdSid: string | undefined;
   };
   private _mediaKeysInitializationAttempted = false;
+  // contrib-eme options as they were before this source added its key systems, restored on dispose
+  private _previousEMEOptions: { options: Record<string, unknown> | undefined } | undefined;
 
   constructor(source: VideojsWRTSSourceObject, tech: Tech, options: WRTSSourceOptions) {
     this._player = videojs(options.playerId);
@@ -191,6 +193,7 @@ export class WRTSSource {
       return;
     }
 
+    this._previousEMEOptions ??= { options: eme.options };
     eme.options = {
       ...(eme.options || {}),
       keySystems
@@ -241,10 +244,31 @@ export class WRTSSource {
     this.wrtsPlayer.cmcdSid = this._pendingRuntimeSettings.cmcdSid;
   }
 
+  /**
+   * Removes this stream's key systems (license, pssh) from the player-wide contrib-eme options,
+   * so a later source doesn't reuse them.
+   */
+  private _restoreEMEOptions() {
+    const eme = (this.player as PlayerWithEME).eme;
+
+    if (!this._previousEMEOptions || !eme || typeof eme === 'function') {
+      return;
+    }
+
+    if (this._previousEMEOptions.options) {
+      eme.options = this._previousEMEOptions.options;
+    } else {
+      delete eme.options;
+    }
+    this._previousEMEOptions = void 0;
+  }
+
   dispose() {
     if (this._tracksController) {
       this._tracksController.dispose();
     }
+
+    this._restoreEMEOptions();
 
     if (this.wrtsPlayer) {
       this.wrtsPlayer.stop();

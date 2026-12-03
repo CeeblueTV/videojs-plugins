@@ -5,6 +5,7 @@ import type { QualityLevel, QualityLevelList } from '../qualityLevels';
 import type AudioTrack from 'video.js/dist/types/tracks/audio-track';
 import type Player from 'video.js/dist/types/player';
 import { bytesPerSecondToBitsPerSecond, readableByterate } from './bitrate';
+import { removeAllTracks, type RemovableTrackList } from './tracks';
 
 /**
  * The WebRTCTracksController, Implements VideoJS Quality Levels for Ceeblue's WebRTC sources.
@@ -302,10 +303,8 @@ export class WebRTCTracksController {
       // @ts-expect-error - audioTracks is not typed.
       this._audioTracks?.removeEventListener('change', this._audioTrackChange);
 
-      for (let i = 0; i < this._audioTracks.length; i++) {
-        // @ts-expect-error - audioTracks is not typed.
-        this._audioTracks?.removeTrack(this._audioTracks[i]);
-      }
+      // The field is typed as an array, it's a Video.js AudioTrackList
+      removeAllTracks(this._audioTracks as unknown as RemovableTrackList<AudioTrack>);
     }
 
     if (this._textTracks.size) {

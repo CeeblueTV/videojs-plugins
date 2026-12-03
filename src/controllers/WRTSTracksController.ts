@@ -6,6 +6,7 @@ import type HtmlTrackElement from 'video.js/dist/types/tracks/html-track-element
 import type Player from 'video.js/dist/types/player';
 import { WRTSSource } from '../sources/WRTSSource';
 import { bytesPerSecondToBitsPerSecond, readableByterate } from './bitrate';
+import { removeAllTracks, type RemovableTrackList } from './tracks';
 
 // Video.js sets `track` at runtime, its types miss it. TextTrack is the DOM one: Video.js types miss `mode`.
 type RemoteTextTrack = HtmlTrackElement & { readonly track: TextTrack | undefined };
@@ -344,10 +345,8 @@ export class WRTSTracksController {
       // @ts-expect-error - audioTracks is not typed.
       this._audioTracks?.removeEventListener('change', this._audioTrackChange);
 
-      for (let i = 0; i < this._audioTracks.length; i++) {
-        // @ts-expect-error - audioTracks is not typed.
-        this._audioTracks?.removeTrack(this._audioTracks[i]);
-      }
+      // The field is typed as an array, it's a Video.js AudioTrackList
+      removeAllTracks(this._audioTracks as unknown as RemovableTrackList<AudioTrack>);
     }
 
     this._player.textTracks()?.removeEventListener('change', this._textTrackChange);
