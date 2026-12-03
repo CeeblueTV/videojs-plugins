@@ -53,7 +53,7 @@ export type CeeblueVideoJSPluginOptions = CeeblueSourcesOptions & {
    */
   maxRetries?: number;
   /**
-   * Grace period in milliseconds before trying a new source.
+   * Grace period in milliseconds before trying a new source after a failure.
    *
    * @default 2000
    */
@@ -273,6 +273,12 @@ export class CeeblueVideoJSPlugin extends Plugin {
         return;
       }
 
+      // An autoplay block isn't a source failure: keep it, the user starts it with the play button
+      if ((error as { name?: string } | null)?.name === 'NotAllowedError') {
+        videojs.log('Autoplay blocked, waiting for a user play', source);
+        return;
+      }
+
       videojs.log('Failed to play source', source, error);
 
       // If play fails, try the next source after grace period
@@ -310,9 +316,9 @@ export class CeeblueVideoJSPlugin extends Plugin {
       return;
     }
 
-    // If auto fallback is enabled, try the next source
+    // Fall back after the grace period: an endless retry loop must never hammer the server
     if (this._autoFallbackEnabled) {
-      this._trySource();
+      this._scheduleRetry();
     }
   }
 
@@ -324,9 +330,9 @@ export class CeeblueVideoJSPlugin extends Plugin {
       return;
     }
 
-    // If auto fallback is enabled, try the next source
+    // Fall back after the grace period: an endless retry loop must never hammer the server
     if (this._autoFallbackEnabled) {
-      this._trySource();
+      this._scheduleRetry();
     }
   }
 

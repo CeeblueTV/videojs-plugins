@@ -313,7 +313,10 @@ const player = videojs('video-player', {
 
 `maxRetries` counts full loops across the source list. For example, `2` means:
 try every configured source once, loop back and try them all a second time, then stop.
-A value of `0` retries indefinitely.
+A value of `0` (the default) retries indefinitely.
+
+After a source fails, the plugin waits `gracePeriod` milliseconds (`2000` by default) before trying the next one.
+A browser blocking autoplay is not a failure: the source is kept and starts when the viewer presses play.
 
 ```js
 const player = videojs('video-player');

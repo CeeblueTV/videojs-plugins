@@ -415,6 +415,89 @@ describe('CeeblueVideoJSPlugin', () => {
     stopSpy.mockRestore();
   });
 
+  it('should wait the grace period before falling back after an error or an end', () => {
+    player.dispose();
+    createPlayer({
+      ...testOptions,
+      autoFallback: true,
+      gracePeriod: 1000,
+      protocols: ['webrtc', 'hls']
+    });
+
+    const internals = plugin as never as { _suspendFallback: boolean; _isStopped: boolean };
+    const trySourceSpy = vi.spyOn(plugin, '_trySource').mockImplementation(() => undefined);
+
+    vi.useFakeTimers();
+    try {
+      internals._suspendFallback = false;
+      internals._isStopped = false;
+
+      plugin._handleError(new Event('error') as never, null);
+      plugin._handleEnded();
+      expect(trySourceSpy).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(999);
+      expect(trySourceSpy).not.toHaveBeenCalled();
+
+      // Both events lead to a single fallback
+      vi.advanceTimersByTime(1);
+      expect(trySourceSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      trySourceSpy.mockRestore();
+    }
+  });
+
+  it('should keep the source when the browser blocks autoplay', async () => {
+    player.dispose();
+    createPlayer({
+      ...testOptions,
+      autoFallback: true,
+      protocols: ['hls', 'dash']
+    });
+
+    const scheduleRetrySpy = vi.spyOn(plugin as never as { _scheduleRetry: () => void }, '_scheduleRetry');
+    const playSpy = vi.spyOn(player, 'play')
+      .mockImplementation(() => Promise.reject(new DOMException('play() requires a user gesture', 'NotAllowedError')));
+
+    // _setSource directly: setSource() is a manual pick, which turns auto fallback off
+    const internals = plugin as never as { _sources: unknown[]; _setSource: (source: unknown) => Promise<void> };
+
+    player.autoplay(true);
+    await internals._setSource(internals._sources[0]);
+
+    expect(playSpy).toHaveBeenCalled();
+    expect(scheduleRetrySpy).not.toHaveBeenCalled();
+    expect(plugin.currentSource?.sourceType).toBe('hls');
+
+    playSpy.mockRestore();
+    scheduleRetrySpy.mockRestore();
+  });
+
+  it('should fall back when play() fails for another reason', async () => {
+    player.dispose();
+    createPlayer({
+      ...testOptions,
+      autoFallback: true,
+      protocols: ['hls', 'dash']
+    });
+
+    const scheduleRetrySpy = vi.spyOn(plugin as never as { _scheduleRetry: () => void }, '_scheduleRetry')
+      .mockImplementation(() => undefined);
+    const playSpy = vi.spyOn(player, 'play').mockImplementation(() => Promise.reject(new Error('decode error')));
+
+    // _setSource directly: setSource() is a manual pick, which turns auto fallback off
+    const internals = plugin as never as { _sources: unknown[]; _setSource: (source: unknown) => Promise<void> };
+
+    player.autoplay(true);
+    await internals._setSource(internals._sources[0]);
+
+    expect(scheduleRetrySpy).toHaveBeenCalled();
+
+    playSpy.mockRestore();
+    scheduleRetrySpy.mockRestore();
+  });
+
   it('should emit sourcechanged with no source when stop is called', () => {
     const sourceChangedSpy = vi.fn();
 
