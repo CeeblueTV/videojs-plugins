@@ -67,8 +67,8 @@
     "dist/"
   ],
   "dependencies": {
-    "@ceeblue/webrtc-client": "^5.2.0",
-    "@ceeblue/wrts-client": "^2.0.0",
+    "@ceeblue/webrtc-client": "^6.0.0",
+    "@ceeblue/wrts-client": "^2.1.0",
     "video.js": "^8.22.0"
   },
   "devDependencies": {
