@@ -1,41 +1,73 @@
 <!doctype html>
+<!--
+  Video.js with the ceeblue plugin, configured from the URL query string.
+
+  Query parameters:
+  - host=<host[:port]>&stream=<name>   Ceeblue Cloud stream, played with protocol fallback (aliases: endPoint, streamName)
+  - token=<token>                      access token (aliases: accessToken, accesstoken)
+  - url=<url>                          a Ceeblue URL instead of host/stream, its protocol is detected from the path
+  - drm=<JSON>                         key systems, e.g. {"com.widevine.alpha":"https://license.example.com"}
+  - src=<url>[&type=<mime>]            a plain Video.js source (MP4, third-party HLS/DASH), the plugin stays unused
+  - muted=false                        autoplay with sound: the browser may block it, the source must then wait for play
+
+  Examples:
+  - ?host=fly.live.ceeblue.tv&stream=my-stream&token=my-token
+  - ?url=https://fly.live.ceeblue.tv/cmaf/my-stream/index.mpd&drm={"com.widevine.alpha":"https://license.example.com"}
+  - ?src=https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+-->
 <html lang="en">
   <head>
-    <title>WebRTC Playback demo</title>
+    <title>Ceeblue Video.js player</title>
     <link href="https://cdn.jsdelivr.net/npm/video.js@8.22.0/dist/video-js.css" rel="stylesheet">
     <link href="../dist/videojs-plugins.css" rel="stylesheet">
   </head>
   <body>
     <script src="https://cdn.jsdelivr.net/npm/webrtc-adapter/out/adapter.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/video.js@8.22.0/dist/video.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/videojs-contrib-eme@5.5.2/dist/videojs-contrib-eme.min.js"></script>
     <script src="../dist/videojs-plugins.js"></script>
 
     <div id="video_container">
       <video id=video-player width=960 height=540 class="video-js vjs-default-skin" controls autoplay muted></video>
     </div>
     <script type="module">
-    // Configure the player from the URL query string.
-    // Example:
-    // ?endPoint=fly.live.ceeblue.tv&streamName=my-stream&accessToken=my-token
-    const url = new URL(window.location.href);
-    const connectParams = {
-      endPoint: url.searchParams.get("endPoint") || url.searchParams.get("host"),
-      streamName: url.searchParams.get("streamName") || url.searchParams.get("stream"),
-      accessToken: url.searchParams.get("accessToken") || url.searchParams.get("accesstoken") || url.searchParams.get("token")
-    };
-    if (!connectParams.endPoint || !connectParams.streamName) {
-      throw new Error("endPoint and streamName parameters are required");
+    const params = new URL(window.location.href).searchParams;
+    const param = (...names) => names.map(name => params.get(name)).find(Boolean);
+
+    if (params.get("muted") === "false") {
+      document.getElementById("video-player").removeAttribute("muted");
     }
 
-    // Initialize the video player
-    const player = videojs("video-player", {
-      plugins: {
-        ceeblue: {
-          ...connectParams,
-          enableQualityOptions: true,
-        },
-      },
-    });
+    const player = videojs("video-player");
+    const src = param("src");
+
+    if (src) {
+      // A source the Ceeblue handler must leave to Video.js (VHS or native playback)
+      const type = param("type");
+
+      player.src(type ? { src, type } : src);
+    } else {
+      const options = { enableQualityOptions: true };
+      const drm = param("drm");
+      const url = param("url");
+
+      if (drm) {
+        options.keySystems = JSON.parse(drm);
+      }
+
+      if (url) {
+        options.url = url;
+      } else {
+        options.endPoint = param("endPoint", "host");
+        options.streamName = param("streamName", "stream");
+        options.accessToken = param("accessToken", "accesstoken", "token");
+        if (!options.endPoint || !options.streamName) {
+          throw new Error("host and stream, url or src parameters are required");
+        }
+      }
+
+      player.ceeblue(options);
+    }
     </script>
   </body>
 </html>
