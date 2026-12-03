@@ -25,15 +25,22 @@
   "bugs": {
     "url": "https://github.com/CeeblueTV/videojs-plugins/issues"
   },
+  "main": "dist/videojs-plugins.es.js",
   "module": "dist/videojs-plugins.es.js",
-  "browser": "dist/videojs-plugins.js",
+  "exports": {
+    ".": "./dist/videojs-plugins.es.js",
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
+  "unpkg": "dist/videojs-plugins.min.js",
+  "jsdelivr": "dist/videojs-plugins.min.js",
   "scripts": {
-    "build": "npm run clean && (NO_TEST_BUNDLE=1 npm run build:js & npm run build:css & wait)",
+    "build": "npm run clean && NO_TEST_BUNDLE=1 npm run build:js && npm run build:css",
     "build-prod": "npm run build",
     "build-test": "npm run clean && TEST_BUNDLE_ONLY=1 npm run build:js",
-    "build:css": "postcss -o dist/videojs-plugins.css --config scripts/postcss.config.js src/plugin.scss",
+    "build:css": "postcss -o dist/videojs-plugins.css src/plugin.scss",
     "build:js": "rollup -c rollup.config.ts",
-    "clean": "rm -rf ./dist ./test/dist ./cjs ./es && mkdir -p ./dist ./test/dist ./cjs ./es",
+    "clean": "rm -rf ./dist ./test/dist ./cjs ./es && mkdir -p ./dist ./test/dist",
     "lint": "eslint .",
     "typecheck": "tsc -p .",
     "test": "vitest run --project ci",
@@ -57,9 +64,7 @@
   "author": "Ceeblue B.V.",
   "license": "AGPL-3.0-or-later",
   "files": [
-    "cjs/",
-    "dist/",
-    "es/"
+    "dist/"
   ],
   "dependencies": {
     "@ceeblue/webrtc-client": "^5.2.0",
