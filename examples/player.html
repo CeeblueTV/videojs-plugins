@@ -864,6 +864,21 @@
       return Math.round(bitRate / 1000) + 'kbps';
     }
 
+    // Protocols played by Video.js VHS, whose metrics come from the video element and VHS
+    const VHS_PROTOCOLS = ['llhls', 'hls', 'dash'];
+
+    // Media buffered ahead of the playhead, in seconds
+    function bufferAhead(video) {
+      const { buffered, currentTime } = video;
+
+      for (let i = 0; i < buffered.length; ++i) {
+        if (currentTime >= buffered.start(i) - 0.1 && currentTime <= buffered.end(i)) {
+          return buffered.end(i) - currentTime;
+        }
+      }
+      return 0;
+    }
+
     // Phone-sized viewport, where the settings eat the room of the graph
     function isSmallScreen() {
       return matchMedia('(max-width: 680px), (max-height: 500px)').matches;
@@ -1431,46 +1446,50 @@
           this.uiStats.display(this.stats);
         },
         collectMetrics() {
-          const delta = this.deltaStats;
           const wrtsPlayer = this.getCurrentWrtsSource()?.wrtsPlayer;
 
           if (wrtsPlayer?.running) {
-            const stats = wrtsPlayer.computeStats();
-            const values = {
-              'Bandwidth': wrtsPlayer.recvByteRate ? kbps(wrtsPlayer.recvByteRate * 8) : undefined,
-              'Video FPS': (stats.videoPerSecond || 0).toFixed(2),
-              'Buffer': stats.bufferAmount ? stats.bufferAmount + 'ms' : undefined,
-              'Latency': stats.latency ? stats.latency + 'ms' : undefined,
-              'Playback rate': (stats.playbackRate || 0).toFixed(2),
-              'Playback speed': (stats.playbackSpeed || 0).toFixed(2),
-              'Track audio': kbps((stats.audioTrackBandwidth || 0) * 8),
-              'Track video': kbps((stats.videoTrackBandwidth || 0) * 8),
-              'Skipped audio': (((stats.skippedAudio || 0) - (delta.skippedAudio || 0)) / 1000).toFixed(1) + 's',
-              'Skipped video': (((stats.skippedVideo || 0) - (delta.skippedVideo || 0)) / 1000).toFixed(1) + 's',
-              'Stalls': (stats.stallCount || 0) - (delta.stallCount || 0)
-            };
-
-            // Received audio end minus video end, positive when audio is ahead
-            if (this._audioEnd != null && this._videoEnd != null) {
-              const offset = this._audioEnd - this._videoEnd;
-
-              values['A/V offset'] = (offset > 0 ? '+' : '') + offset + 'ms';
-            }
-
-            // Automatic buffer: display the learned maximum
-            if (this.netPreset === '-auto-' && this.bufferMax !== wrtsPlayer.bufferLimitHigh) {
-              this.bufferMax = wrtsPlayer.bufferLimitHigh;
-            }
-            return values;
+            return this.collectWrtsMetrics(wrtsPlayer);
           }
 
           const webrtcPlayer = this.getCurrentWebRTCSource()?.webRTCPlayer;
 
-          if (!webrtcPlayer) {
-            return null;
+          return webrtcPlayer ? this.collectWebRTCMetrics(webrtcPlayer) : this.collectVhsMetrics();
+        },
+        collectWrtsMetrics(wrtsPlayer) {
+          const stats = wrtsPlayer.computeStats();
+          const delta = this.deltaStats;
+          const values = {
+            'Bandwidth': wrtsPlayer.recvByteRate ? kbps(wrtsPlayer.recvByteRate * 8) : undefined,
+            'Video FPS': (stats.videoPerSecond || 0).toFixed(2),
+            'Buffer': stats.bufferAmount ? stats.bufferAmount + 'ms' : undefined,
+            'Latency': stats.latency ? stats.latency + 'ms' : undefined,
+            'Playback rate': (stats.playbackRate || 0).toFixed(2),
+            'Playback speed': (stats.playbackSpeed || 0).toFixed(2),
+            'Track audio': kbps((stats.audioTrackBandwidth || 0) * 8),
+            'Track video': kbps((stats.videoTrackBandwidth || 0) * 8),
+            'Skipped audio': (((stats.skippedAudio || 0) - (delta.skippedAudio || 0)) / 1000).toFixed(1) + 's',
+            'Skipped video': (((stats.skippedVideo || 0) - (delta.skippedVideo || 0)) / 1000).toFixed(1) + 's',
+            'Stalls': (stats.stallCount || 0) - (delta.stallCount || 0)
+          };
+
+          // Received audio end minus video end, positive when audio is ahead
+          if (this._audioEnd != null && this._videoEnd != null) {
+            const offset = this._audioEnd - this._videoEnd;
+
+            values['A/V offset'] = (offset > 0 ? '+' : '') + offset + 'ms';
           }
 
+          // Automatic buffer: display the learned maximum
+          if (this.netPreset === '-auto-' && this.bufferMax !== wrtsPlayer.bufferLimitHigh) {
+            this.bufferMax = wrtsPlayer.bufferLimitHigh;
+          }
+          return values;
+        },
+        collectWebRTCMetrics(webrtcPlayer) {
           const stats = webrtcPlayer.computeStats();
+          const delta = this.deltaStats;
+          // Byte rates are in bytes per millisecond, so ×8 gives kbps
           const byteRate = (stats.audioByteRate || 0) + (stats.videoByteRate || 0) + (stats.dataByteRate || 0);
 
           return {
@@ -1489,6 +1508,77 @@
             'Jitter': ((stats.jitter || 0) * 1000).toFixed(0) + 'ms'
           };
         },
+        // HLS, LL-HLS and DASH, played by Video.js VHS (or natively by Safari, without VHS stats)
+        collectVhsMetrics() {
+          const tech = player?.tech?.(true);
+          const video = tech?.el?.();
+
+          if (!video || this.isStopped() || !VHS_PROTOCOLS.includes(this.getCurrentProtocol())) {
+            return null;
+          }
+
+          const vhs = tech.vhs;
+          const media = vhs?.playlists?.media?.();
+          const now = performance.now();
+
+          // Decoded frames per second since the previous sample
+          const frames = video.getVideoPlaybackQuality?.().totalVideoFrames;
+          let fps;
+
+          if (frames != null && this._prevFrames != null && now > this._prevFramesTime) {
+            fps = (Math.max(0, frames - this._prevFrames) / ((now - this._prevFramesTime) / 1000)).toFixed(2);
+          }
+          this._prevFrames = frames;
+          this._prevFramesTime = now;
+
+          // Received bitrate (audio + video segments), averaged between the segment
+          // arrivals of the last 10s since segments come in bursts
+          const bytes = vhs?.stats?.mediaBytesTransferred;
+          const arrivals = this._arrivals || (this._arrivals = []);
+          let bandwidth;
+
+          if (bytes != null) {
+            if (arrivals.length && bytes < arrivals[arrivals.length - 1].bytes) {
+              arrivals.length = 0; // new VHS instance
+            }
+            if (!arrivals.length || bytes > arrivals[arrivals.length - 1].bytes) {
+              arrivals.push({ time: now, bytes });
+            }
+            // Keeps one arrival older than the window, as the start of the average
+            while (arrivals.length > 2 && arrivals[1].time <= now - 10000) {
+              arrivals.shift();
+            }
+            const first = arrivals[0];
+            const last = arrivals[arrivals.length - 1];
+
+            if (last.time > first.time) {
+              bandwidth = (last.bytes - first.bytes) * 8 / ((last.time - first.time) / 1000);
+            }
+          }
+
+          // Distance to the newest media of a live playlist; VHS keeps its seekable
+          // end liveEdgeDelay behind it
+          const seekable = player.seekable();
+          let latency;
+
+          if (media && !media.endList && seekable.length) {
+            latency = seekable.end(seekable.length - 1) - video.currentTime
+              + videojs.Vhs.Playlist.liveEdgeDelay(vhs.playlists.main, media);
+          }
+
+          // The rendition's BANDWIDTH as announced by the manifest, not a measure
+          const renditionBitrate = media?.attributes?.BANDWIDTH;
+
+          return {
+            'Bandwidth': bandwidth ? kbps(bandwidth) : undefined,
+            'Track video': renditionBitrate ? kbps(renditionBitrate) : undefined,
+            'Video FPS': fps,
+            'Buffer': Math.round(bufferAhead(video) * 1000) + 'ms',
+            'Latency': latency > 0 ? Math.round(latency * 1000) + 'ms' : undefined,
+            'Playback rate': video.playbackRate.toFixed(2),
+            'Stalls': (this._stalls || 0) - (this.deltaStats.stalls || 0)
+          };
+        },
         // Cumulative counters, the baseline of a reset
         counters() {
           const wrtsPlayer = this.getCurrentWrtsSource()?.wrtsPlayer;
@@ -1497,7 +1587,7 @@
             : this.getCurrentWebRTCSource()?.webRTCPlayer?.computeStats();
 
           if (!stats) {
-            return {};
+            return { stalls: this._stalls || 0 };
           }
           const { skippedAudio, skippedVideo, stallCount, lostPacketCount, nackCount } = stats;
 
@@ -1516,6 +1606,10 @@
           this.times.splice(0, Math.max(0, this.times.length - displayableCount));
           if (all) {
             this.hasMetrics = false;
+            this._stalls = 0;
+            this._stallsArmed = false;
+            this._prevFrames = undefined;
+            this._arrivals = [];
           }
         },
         download(name, data, type) {
@@ -1879,6 +1973,16 @@
         },
         bindPlayerEvents() {
           this.bindTechEvents();
+
+          // Stalls of the VHS protocols: a wait once playback has started
+          player.on('playing', () => {
+            this._stallsArmed = true;
+          });
+          player.on('waiting', () => {
+            if (this._stallsArmed) {
+              this._stalls = (this._stalls || 0) + 1;
+            }
+          });
 
           player.on('sourcechanged', (event) => {
             const source = event.details.source;
