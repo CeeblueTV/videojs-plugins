@@ -1,331 +1,2542 @@
 <!doctype html>
 <!--
   Copyright 2023 Ceeblue B.V.
+
+  Layout and styles are shared with the other Ceeblue player examples (css/main.css), while
+  playback goes through Video.js and the ceeblue plugin to show how it embeds in a player.
+
+  Query parameters:
+  - host=<host[:port]>   default: this page's host
+  - stream=<name>        stream name
+  - url=<URL>            plays this URL alone, protocol detected from it (.m3u8, .mpd, /webrtc/, /wrts/) or `protocol`
+  - token=<token>        access token (alias: accessToken)
+  - protocol=<name>      preferred protocol: wrts | webrtc | llhls | hls | dash (default: fallback order)
+  - audio, video         track ids forwarded to the stream
+  - panel=bottom|right|hidden   metrics panel for this visit, the page otherwise keeps the last choice
+  - debugoverlay         on-screen console, for devices without remote debugging
+  - playbackRate=auto|x<rate>   playback rate override for testing
+  - settings=<base64url JSON>   protocols, DRM, WebRTS and plugin settings, written by the page itself
 -->
 <html lang="en">
 
-<head>
-  <title>Ceeblue Videojs Player</title>
-  <meta charset="utf-8">
-  <meta content="Ceeblue" name="author">
-  <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+  <head>
+    <title>Ceeblue Videojs Player</title>
+    <meta charset="utf-8">
+    <meta content="Ceeblue" name="author">
+    <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport">
+    <meta name="color-scheme" content="light dark">
 
-  <link href="assets/ceeblue-logo-32x32.png" rel="icon" sizes="32x32">
+    <link href="assets/ceeblue-logo-32x32.png" rel="icon" sizes="32x32">
     <link href="assets/ceeblue-logo-192x192.png" rel="icon" sizes="192x192">
 
-  <link crossorigin="anonymous" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css"
-    integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T" rel="stylesheet">
-  <link crossorigin="anonymous" href="https://use.fontawesome.com/releases/v5.1.0/css/solid.css"
-    integrity="sha384-TbilV5Lbhlwdyc4RuIV/JhD8NR+BfMrvz4BL5QFa2we1hQu6wvREr3v6XSRfCTRp" rel="stylesheet">
-  <link crossorigin="anonymous" href="https://use.fontawesome.com/releases/v5.1.0/css/fontawesome.css"
-    integrity="sha384-ozJwkrqb90Oa3ZNb+yKFW2lToAWYdTiF1vt8JiH5ptTGHTGcN7qdoR1F95e0kYyG" rel="stylesheet">
-  <link href="https://vjs.zencdn.net/8.20.0/video-js.css" rel="stylesheet">
-  <link href="../dist/videojs-plugins.css" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
-  <style>
-    body {
-      margin-top: 1em;
-      margin-bottom: 3em;
-    }
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/video.js@8.22.0/dist/video-js.min.css" rel="stylesheet">
+    <link href="../dist/videojs-plugins.css" rel="stylesheet">
+    <link href="css/main.css" rel="stylesheet">
 
-    [v-cloak] {
-      display: none;
-    }
-  </style>
-</head>
+    <script>
+      // Applies the stored theme before the first paint. Same key as the other Ceeblue demos.
+      (function () {
+        var stored = localStorage.getItem('wrts-theme')
+          || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = stored === 'dark' ? 'dark' : 'light';
+      })();
+    </script>
 
-<body class="container">
-  <div class="row">
-    <div class="row col-12">
-      <div class="col-12 col-md-6">
-        <a href="https://ceeblue.net"><img alt="CEEBLUE Media Services" class="rounded mx-auto d-block" src="assets/ceeblue-logo.png"/></a>
-      </div>
-      <div class="col-12 col-md-6 d-flex align-items-center justify-content-center">
-        <a href="https://videojs.com" id="videojs-logo"><img src="assets/videojs-logo-black.svg"></img></a>
-      </div>
-    </div>
+    <style>
+      /* Page-specific rules on top of css/main.css */
 
-    <div class="col-md-12 mt-4" id="main">
-      <div class="col-12">
-        <ul class="nav nav-pills nav-fill">
-          <li v-for="value in sources" class="nav-item">
-            <a class="nav-link" href="#" :class="{ active: value == source}" v-on:click.stop.prevent="changeSource">{{ value }}</a>
-          </li>
-        </ul>
-      </div>
+      /* ── Header: Ceeblue and Video.js logos ── */
+      .hdr a { display: inline-flex; align-items: center; }
+      .hdr .vjs-logo { height: 20px; opacity: .8; }
+      html[data-theme="dark"] .hdr .vjs-logo { filter: invert(1) brightness(1.1); }
 
-      <div class="card text-center border-0">
-        <div class="card-body">
-          <video ref="videoPlayer" class="video-js vjs-default-skin vjs-fluid" playsinline controls autoplay></video>
-        </div>
-      </div>
+      /* ── Video.js player, skinned by the plugin's vjs-theme-ceeblue class ── */
+      .player .video-js {
+        width: 100% !important;
+        height: 100% !important;
+      }
+      /* Fix for controlbar not showing on fullscreen (https://github.com/videojs/video.js/issues/8612) */
+      .video-js.vjs-fullscreen .vjs-tech {
+        filter: opacity(0.9999);
+      }
 
-      <div class="form-row" v-if="dataMessages.length > 0" disabled>
-        <div class="col-12">
-          <h5>Timed Metadatas</h5>
-        </div>
-        <div class="form-group col-12 text-left border rounded overflow-auto" style="white-space: pre;">{{ dataMessages }}</div>
-      </div>
+      /* ── Source row, protocol selector, footer ── */
+      .src-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr);
+        gap: 8px;
+        align-items: end;
+      }
+      .chip {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 7px;
+        border-radius: var(--r-pill);
+        border: 1px solid rgba(120,181,191,.4);
+        background: var(--accent-d);
+        color: var(--accent-b);
+        font-family: var(--f-mono);
+        font-size: 9px; font-weight: 700;
+        letter-spacing: .06em;
+        vertical-align: 1px;
+      }
+      .chip.warn { background: rgba(230,168,23,.14); border-color: rgba(230,168,23,.45); color: var(--warn); }
+      .lbl.lbl-row { display: flex; align-items: center; min-height: 22px; }
+      .proto-seg {
+        display: grid;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+        border: 1px solid var(--border);
+        border-radius: var(--r-sm);
+        overflow: hidden;
+      }
+      .proto-seg button {
+        display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+        padding: 8px 10px;
+        background: var(--bg-e);
+        border: none;
+        color: var(--txt-2);
+        font-family: var(--f-body); font-size: 13px; font-weight: 500;
+        cursor: pointer;
+        transition: all var(--t);
+      }
+      .proto-seg button + button { border-left: 1px solid var(--border); }
+      .proto-seg button:hover:not(:disabled):not(.on) { background: var(--bg-h); color: var(--txt); }
+      .proto-seg button.on { background: var(--accent); color: #fff; }
+      .proto-seg button:disabled:not(.on) { opacity: .45; cursor: not-allowed; }
+      .proto-logo {
+        display: inline-block;
+        flex-shrink: 0;
+        width: 15px; height: 15px;
+        background: currentColor;
+        -webkit-mask: center / contain no-repeat;
+        mask: center / contain no-repeat;
+      }
+      .proto-logo.logo-wrts   { -webkit-mask-image: url("assets/protocols/webrts.svg"); mask-image: url("assets/protocols/webrts.svg"); }
+      .proto-logo.logo-webrtc { -webkit-mask-image: url("assets/protocols/webrtc.svg"); mask-image: url("assets/protocols/webrtc.svg"); }
+      .proto-logo.logo-dash  { -webkit-mask-image: url("assets/protocols/dash.png"); mask-image: url("assets/protocols/dash.png"); }
+      .ctrl-row.fit { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+      .foot {
+        margin-top: 8px;
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
+        display: flex; flex-wrap: wrap; justify-content: center;
+        gap: 4px 14px;
+        font-family: var(--f-mono); font-size: 10.5px;
+        color: var(--txt-m);
+      }
+      .foot b { color: var(--txt-2); font-weight: 500; }
+      @media (max-width: 680px) {
+        .src-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .src-row .src-main { grid-column: 1 / -1; }
+        /* Auto + up to 5 protocols: two rows of three */
+        .proto-seg { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .proto-seg button:nth-child(3n+1) { border-left: none; }
+        .proto-seg button:nth-child(n+4) { border-top: 1px solid var(--border); }
+      }
 
-      <div class="form-row">
-        <div class="form-group col-6 col-sm-4">
-          <select class="custom-select" id="signaling-selection"
-            :disabled="playState !== PlayState.STOPPED"
-            v-model="connectorType" title="Signaling">
-            <option v-bind:value="option" v-for="option in connectorTypes">
-              {{ option }}
-            </option>
-          </select>
-        </div>
-        <div class="form-group col-6 col-sm-4">
-          <input :disabled="isPlaying()" class="form-control"
-            placeholder="Node host" type="text"
-            v-model="host" title="Ceeblue node host">
-        </div>
-        <div class="form-group col-6 col-sm-4">
-          <input disabled class="form-control"
-            placeholder="Video quality" type="text"
-            v-model="quality" title="Stream quality">
-        </div>
-      </div>
+      /* ── DRM status pill, in the controls row ── */
+      .pill {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        padding: 5px 11px;
+        border-radius: var(--r-sm);
+        font-size: 11.5px;
+        font-weight: 500;
+        background: var(--accent-d);
+        border: 1px solid rgba(120,181,191,.4);
+        line-height: 1.2;
+      }
+      .pill .pill-lbl {
+        font-size: 9.5px;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        color: var(--txt-m);
+        font-weight: 600;
+      }
+      .pill .pill-val { color: var(--accent-b); font-weight: 600; }
 
-      <div class="form-row">
-        <div class="form-group col-6">
-          <input :disabled="isPlaying()" class="form-control"
-            placeholder="Stream name" type="text"
-            v-model="streamName" title="Stream name">
-        </div>
+      .stats-empty {
+        padding: 28px 14px;
+        color: var(--txt-m);
+        font-style: italic;
+        font-size: 12px;
+        text-align: center;
+      }
 
-        <div class="form-group col-6">
-          <input :disabled="isPlaying()" class="form-control"
-            placeholder="Access token cc0f52bb-92bb-462b-8218-88c3febe8533" type="text"
-            v-model="accessToken" title="Private stream token">
-        </div>
-      </div>
+      /* ── Settings modal: plugin options, content protection, protocols ── */
+      .modal-box { max-width: 640px; }
+      .modal-section { margin-bottom: 18px; }
+      .modal-section-hd {
+        font-size: 11px;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        color: var(--txt-m);
+        font-weight: 700;
+        margin-bottom: 8px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--border);
+        display: flex; align-items: center; gap: 6px;
+      }
+      .modal-section-hd i { color: var(--accent); font-size: 11px; }
+      .modal-section-hd.collapsible { cursor: pointer; user-select: none; }
+      .modal-section-hd .modal-section-caret { margin-left: auto; color: var(--txt-m); }
 
-      <div class="d-flex justify-content-center" v-cloak>
-        <button class="btn" type="button"
-          v-bind:class="{ 'btn-danger': isPlaying(), 'btn-success': isStopped(), 'btn-secondary': isStarting() }"
-          v-on:click="play">
-          <span>{{ playButtonCaption() }} <i class="fas fa-spinner fa-pulse"
-              v-if="isStarting()"></i></span>
+      .proto-card {
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        margin-bottom: 8px;
+        overflow: hidden;
+        transition: border-color var(--t);
+      }
+      .proto-card.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-d); }
+      .proto-card.disabled .proto-hd .proto-name { opacity: .55; }
+      .proto-hd {
+        display: flex; align-items: center; gap: 10px;
+        padding: 10px 14px;
+        background: var(--bg-e);
+      }
+      .proto-name {
+        font-size: 13px; font-weight: 600;
+        letter-spacing: .03em; text-transform: uppercase;
+        color: var(--navy);
+        min-width: 60px;
+      }
+      .proto-tag {
+        font-family: var(--f-mono); font-size: 9.5px; font-weight: 700;
+        padding: 2px 7px; border-radius: var(--r-pill);
+        background: rgba(120,181,191,.15); color: var(--accent-b);
+        border: 1px solid rgba(120,181,191,.4);
+        text-transform: uppercase; letter-spacing: .06em;
+      }
+      .proto-spacer { flex: 1; }
+      .proto-reorder { display: flex; gap: 4px; }
+      .proto-arrow {
+        width: 26px; height: 26px;
+        display: inline-flex; align-items: center; justify-content: center;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: var(--r-sm);
+        color: var(--txt-2);
+        font-size: 11px;
+        cursor: pointer;
+        transition: all var(--t);
+      }
+      .proto-arrow:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+      .proto-arrow:disabled { opacity: .35; cursor: not-allowed; }
+      .proto-order-hint {
+        margin-left: auto;
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: .04em;
+        text-transform: none;
+        color: var(--txt-m);
+        font-style: italic;
+      }
+      .proto-bd {
+        padding: 12px 14px;
+        display: flex; flex-direction: column; gap: 10px;
+        border-top: 1px solid var(--border);
+        background: var(--bg);
+      }
+      .proto-field { display: flex; flex-direction: column; gap: 3px; }
+
+      .player-settings-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        align-items: end;
+      }
+      .player-settings-grid .tog { justify-content: flex-start; }
+
+      .drm-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .drm-grid > .drm-field-full { grid-column: 1 / -1; }
+      @media (max-width: 540px) {
+        .player-settings-grid, .drm-grid { grid-template-columns: 1fr; }
+      }
+
+      /* ── Panel placement: below, beside (wide screens only) or hidden ── */
+      .dock-seg {
+        display: inline-flex;
+        margin-left: auto;
+        align-self: center;
+        gap: 2px;
+        padding: 2px;
+        border: 1px solid var(--border);
+        border-radius: var(--r-sm);
+      }
+      .dock-seg button {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 26px; height: 22px;
+        border: none; border-radius: 4px;
+        background: none;
+        color: var(--txt-m);
+        cursor: pointer;
+        transition: all var(--t);
+      }
+      .dock-seg button:hover { color: var(--txt-2); }
+      .dock-seg button.on { background: var(--accent-d); color: var(--accent); cursor: default; }
+      .dock-seg svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; }
+      .dock-seg svg .fill { fill: currentColor; stroke: none; opacity: .5; }
+      .dock-seg i { font-size: 12px; }
+      @media (max-width: 1199px) {
+        /* No room beside the video: a stored 'right' shows below, and reads so */
+        .dock-seg .dock-right { display: none; }
+        html.layout-side .dock-seg .dock-bottom { background: var(--accent-d); color: var(--accent); }
+      }
+      html.panel-hidden .tab-body { display: none; }
+
+      /* Share link copied */
+      .theme-btn.is-copied { color: var(--ok); border-color: var(--ok); }
+
+      /* Messages: the page keeps the reading position itself when old rows are dropped,
+         the browser's scroll anchoring would shift it a second time */
+      .msg-box { overflow-anchor: none; }
+    </style>
+  </head>
+
+  <body>
+    <div class="shell" id="main" v-cloak>
+      <header class="hdr">
+        <a href="https://ceeblue.net"><img alt="Ceeblue" src="assets/ceeblue-logo.png"></a>
+        <h1>Videojs <em>Player</em></h1>
+        <a href="https://videojs.com" title="Video.js"><img class="vjs-logo" alt="Video.js" src="assets/videojs-logo-black.svg"></a>
+        <button class="theme-btn" :class="{ 'is-copied': linkCopy === 'ok' }"
+          :title="shareTitle()" :aria-label="shareTitle()" @click="shareLink()">
+          <i class="fas" :class="linkCopy === 'ok' ? 'fa-check' : 'fa-share-nodes'"></i>
         </button>
+        <button class="theme-btn" :title="themeTooltip()" @click="cycleTheme()">
+          <i class="fas" :class="themeIcon()"></i>
+        </button>
+      </header>
+
+      <div class="stage">
+
+        <!-- Video + settings: left column in side-by-side mode -->
+        <div class="stage-main">
+          <!-- Video.js owns the controls: this is what embedding the plugin looks like -->
+          <div class="player">
+            <video ref="videoPlayer" class="video-js vjs-theme-ceeblue" playsinline controls autoplay></video>
+          </div>
+
+          <div class="settings-panel" :class="{ collapsed: controlsHidden }">
+            <button class="controls-toggle"
+              :title="controlsHidden ? 'Show stream settings' : 'Hide stream settings'"
+              :aria-expanded="!controlsHidden"
+              @click="controlsHidden = !controlsHidden">
+              <i class="fas fa-sliders"></i>
+              <span>Stream settings</span>
+              <i class="fas fa-chevron-down"></i>
+            </button>
+            <div v-show="!controlsHidden">
+              <!-- Source: stream name played from the host, or a URL played alone -->
+              <div class="src-row gap-panel">
+                <div class="src-main">
+                  <span class="lbl">Stream name or URL</span>
+                  <input class="inp" :disabled="!isStopped()" placeholder="out+de1e6f7c-… or https://…"
+                    type="text" v-model="streamName" @keyup.enter="play()"
+                    spellcheck="false" autocomplete="off">
+                </div>
+                <div>
+                  <span class="lbl">Host</span>
+                  <input class="inp" :disabled="!isStopped() || isUrlSource"
+                    :placeholder="isUrlSource ? 'from the URL' : defaultHost"
+                    type="text" v-model="host" @keyup.enter="play()"
+                    spellcheck="false" autocomplete="off">
+                </div>
+                <div>
+                  <span class="lbl">Access token</span>
+                  <input class="inp" :disabled="!isStopped()" placeholder="optional"
+                    type="text" v-model="accessToken" @keyup.enter="play()"
+                    spellcheck="false" autocomplete="off">
+                </div>
+              </div>
+
+              <!-- Protocol: Auto follows the fallback order, a pick plays it first (or switches to it while playing) -->
+              <div class="gap-panel">
+                <span class="lbl lbl-row">
+                  Protocol
+                  <span class="chip" v-if="source">playing {{ protocolLabel(source) }}</span>
+                  <span class="chip" v-else-if="detectedProtocol">detected from URL</span>
+                  <span class="chip warn" v-else-if="isUrlSource">not detected, pick one</span>
+                  <span class="chip" v-else-if="auto">fallback {{ protocolOrder.map(protocolLabel).join(' → ') }}</span>
+                  <span class="chip" v-else>no fallback</span>
+                </span>
+                <!-- A URL plays one protocol: no Auto, and no pick once detected or playing -->
+                <div class="proto-seg" role="radiogroup" aria-label="Protocol">
+                  <button role="radio" :aria-checked="!protocolChoice" title="Auto: the fallback order of the settings"
+                    :class="{ on: !protocolChoice && !isUrlSource }" :disabled="isUrlSource" @click="selectProtocol('')">
+                    <i class="fas fa-shuffle"></i>
+                    <span>Auto</span>
+                  </button>
+                  <button v-for="proto in (isUrlSource ? protocolsConfig : enabledProtocols)" :key="proto.id" role="radio"
+                    :aria-checked="protocolChoice === proto.id" :aria-label="proto.label" :title="proto.label"
+                    :class="{ on: protocolChoice === proto.id }"
+                    :disabled="isUrlSource && (!!detectedProtocol || !isStopped())"
+                    @click="selectProtocol(proto.id)">
+                    <i class="proto-logo" v-if="hasLogo(proto.id)" :class="'logo-' + proto.id"></i>
+                    <span>{{ proto.label }}</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Playback controls, depending on the protocol -->
+              <div class="ctrl-row fit gap-panel">
+                <button class="btn btn-cyan" type="button" @click="play()"
+                  :disabled="isStopped() && isUrlSource && !protocolChoice"
+                  :title="isStopped() && isUrlSource && !protocolChoice ? 'Pick the protocol of the URL' : ''">
+                  <i class="fas" :class="playButtonIcon()"></i>
+                  <span>{{ playButtonCaption() }}</span>
+                  <i class="fas fa-spinner fa-pulse" v-if="isStarting()"></i>
+                </button>
+
+                <button class="btn" title="Jump to live position" v-if="currentProtocol !== 'webrtc'"
+                  :class="{ 'btn-red': isPlaying() && behindLive }"
+                  :disabled="!isPlaying() || !behindLive"
+                  @click="goLive()">
+                  <i class="fas fa-rocket"></i>
+                  Live
+                </button>
+
+                <label v-if="isWrtsRelevant()" class="tog" :class="{ on: adaptiveFrameSkipping }"
+                  title="Enable or disable adaptive frame skipping">
+                  <input type="checkbox" v-model="adaptiveFrameSkipping" @change="onReliable()">
+                  <span class="tog-track"></span>
+                  <span>AFS*</span>
+                </label>
+
+                <select v-if="showRateOverride" class="sel" v-model="rateOverride" @change="onRateOverride"
+                  title="Force a fixed playback rate for testing; 'auto' restores WRTS adaptive rate">
+                  <option value="auto">Rate: auto</option>
+                  <option value="x0.84">Rate: 0.84×</option>
+                  <option value="x0.92">Rate: 0.92×</option>
+                  <option value="x1">Rate: 1.00×</option>
+                  <option value="x1.08">Rate: 1.08×</option>
+                  <option value="x1.16">Rate: 1.16×</option>
+                </select>
+
+                <button class="btn" :class="{ 'btn-cyan': hasGlobalLicense }"
+                  title="Video.js plugin, protocols and content protection settings"
+                  @click="openSettings()">
+                  <i class="fas fa-gear"></i>
+                  Settings
+                </button>
+
+                <div class="pill" v-if="shouldShowDRMStatus()"
+                  title="Supported content decryption modules for the current encrypted stream">
+                  <span class="pill-lbl">DRM</span>
+                  <span class="pill-val">{{ drmStatusLabel() }}</span>
+                </div>
+              </div>
+
+              <!-- WebRTS: reliability legend, network preset + buffer min/max -->
+              <template v-if="isWrtsRelevant()">
+                <p class="ctrl-note">* Adaptive Frame Skipping — drops frames to stay at the live edge</p>
+                <div class="net-row gap-panel">
+                  <div class="net-prof">
+                    <span class="lbl">Network preset</span>
+                    <select class="sel" v-model="netPreset" @change="setBuffer(undefined, undefined, true)">
+                      <option :value="preset" v-for="[preset, _] of netPresets">{{ preset }}</option>
+                    </select>
+                  </div>
+                  <div class="buf-min">
+                    <span class="lbl">Buffer min (ms)</span>
+                    <input class="inp" type="number" min="0"
+                      required oninput="validity.valid||(value='');"
+                      v-model="bufferMin" @change="setBuffer(bufferMin, bufferMax)">
+                  </div>
+                  <div class="buf-max">
+                    <span class="lbl">Buffer max (ms)</span>
+                    <input class="inp" type="number" min="0"
+                      required oninput="validity.valid||(value='');"
+                      :disabled="netPreset === '-auto-'" :placeholder="netPreset === '-auto-' ? 'auto' : ''"
+                      v-model="bufferMax" @change="setBuffer(bufferMin, bufferMax)">
+                  </div>
+                  <p class="net-desc" v-html="netDescription"></p>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel: graph / messages / timeline (docks below by default, or right on wide screens) -->
+        <div class="stage-panel">
+          <div class="tab-bar">
+            <button class="tab-btn" :class="{ on: panel !== 'hidden' && activeBottomTab === 'graph' }"
+              @click="selectBottomTab('graph')">Graph</button>
+            <button class="tab-btn" :class="{ on: panel !== 'hidden' && activeBottomTab === 'messages' }"
+              @click="selectBottomTab('messages')">
+              Messages
+              <span class="tab-badge" v-if="unreadMessages > 0">{{ unreadMessages }}</span>
+            </button>
+            <button class="tab-btn" :class="{ on: panel !== 'hidden' && activeBottomTab === 'timeline' }"
+              v-if="isWrtsRelevant()"
+              @click="selectBottomTab('timeline')">Timeline</button>
+            <div class="dock-seg" role="group" aria-label="Panel position">
+              <button class="dock-bottom" :class="{ on: panel === 'bottom' }" :aria-pressed="panel === 'bottom'"
+                title="Panel below the video" aria-label="Panel below the video"
+                @click="setPanel('bottom')">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect class="fill" x="2" y="9" width="12" height="4.5"/><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/></svg>
+              </button>
+              <button class="dock-right" :class="{ on: panel === 'right' }" :aria-pressed="panel === 'right'"
+                title="Panel beside the video" aria-label="Panel beside the video"
+                @click="setPanel('right')">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect class="fill" x="9" y="3" width="5.5" height="10.5"/><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/></svg>
+              </button>
+              <button :class="{ on: panel === 'hidden' }" :aria-pressed="panel === 'hidden'"
+                title="Hide the panel" aria-label="Hide the panel"
+                @click="setPanel('hidden')">
+                <i class="fas fa-eye-slash"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="tab-body">
+            <!-- Graph -->
+            <div v-show="activeBottomTab === 'graph'">
+              <div class="stats-empty" v-if="!hasMetrics">
+                Real-time metrics will appear here once playback starts.
+              </div>
+              <ul class="stats-list" ref="stats" v-show="hasMetrics"></ul>
+              <div class="stats-actions" v-show="hasMetrics">
+                <img alt="Reset" title="Reset incremental metrics and rescale the chart"
+                  @click="resetMetrics()" src="./assets/reload.png">
+                <img alt="Download CSV" title="Download metrics as a CSV file"
+                  @click="downloadStats()" src="./assets/download.png">
+              </div>
+            </div>
+
+            <!-- Messages: the cues of the data text tracks -->
+            <div v-show="activeBottomTab === 'messages'">
+              <div class="msg-box" ref="messagesPanel" @pointerdown="onMessagesPointerDown()">
+                <div class="msg-empty" v-if="messages.length === 0">No data messages received yet.</div>
+                <div v-for="message in messages" :key="message.id" class="msg-row">
+                  <span class="msg-track">[{{ message.track }}]</span>
+                  <span class="msg-time"> {{ message.receivedAt }} </span>{{ message.text }}
+                </div>
+              </div>
+            </div>
+
+            <!-- Timeline (rendered by the wrts-client UITimeline widget into tl-box) -->
+            <div v-show="activeBottomTab === 'timeline'">
+              <div class="tl-toolbar">
+                <button class="btn tl-followbtn" :class="tlFollowing ? 'on' : 'off'"
+                  :title="tlFollowing ? 'Following the latest data — click to freeze, then drag the timeline to inspect the past' : 'Frozen — click to follow the latest data'"
+                  @click="toggleTimelineFollow()">
+                  <i class="fas" :class="tlFollowing ? 'fa-angles-right' : 'fa-lock'"></i>
+                  <span>{{ tlFollowing ? 'Follow' : 'Frozen' }}</span>
+                </button>
+                <div class="tl-seg" title="Choose the time axis: stream timestamps (DTS) to spot desync, or wall-clock reception to spot late/slow tracks">
+                  <button :class="{ on: tlAxis === 'media' }" @click="setTimelineAxis('media')">Media DTS</button>
+                  <button :class="{ on: tlAxis === 'reception' }" @click="setTimelineAxis('reception')">Reception</button>
+                </div>
+                <div class="tl-seg" title="Visible time window">
+                  <button v-for="w in tlWindows" :class="{ on: tlWindow === w }"
+                    @click="setTimelineWindow(w)">{{ w }}s</button>
+                </div>
+                <button class="btn btn-icon" title="Download sequences as a CSV file"
+                  @click="downloadTimeline()">
+                  <i class="fas fa-download"></i>
+                </button>
+                <div class="tl-spacer"></div>
+                <div class="tl-legend" title="Reception health: ratio of reception duration to media duration of each sequence">
+                  <span><i class="dot" style="background:var(--ok)"></i>on time</span>
+                  <span><i class="dot" style="background:var(--warn)"></i>slow</span>
+                  <span><i class="dot" style="background:var(--err)"></i>congested</span>
+                </div>
+              </div>
+              <div class="tl-box" ref="timelineBox"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings Modal -->
+        <template v-if="showSettings">
+          <div class="modal-back" @click="closeSettings()"></div>
+          <div class="modal-wrap">
+            <div class="modal-box" @click.stop>
+              <div class="modal-hd">
+                <i class="fas fa-gear"></i>
+                <h5>Player settings</h5>
+                <button class="modal-x" @click="closeSettings()" aria-label="Close">
+                  <i class="fas fa-times"></i>
+                </button>
+              </div>
+
+              <div class="modal-bd">
+                <p class="modal-hint">
+                  Configure the ceeblue Video.js plugin: enable, disable and order the protocols
+                  (the order is the fallback priority) and override the global DRM configuration
+                  per protocol. Changes apply on the next playback.
+                </p>
+
+                <!-- Video.js plugin settings -->
+                <div class="modal-section">
+                  <div class="modal-section-hd">
+                    <i class="fas fa-play-circle"></i> Player
+                  </div>
+                  <div class="player-settings-grid">
+                    <label class="tog" :class="{ on: auto }">
+                      <input type="checkbox" :disabled="!isStopped()" v-model="auto">
+                      <span class="tog-track"></span>
+                      <span>Auto fallback</span>
+                    </label>
+                    <label class="tog" :class="{ on: sourceButton }">
+                      <input type="checkbox" :disabled="!isStopped()" v-model="sourceButton">
+                      <span class="tog-track"></span>
+                      <span>Source menu button</span>
+                    </label>
+                    <label class="tog" :class="{ on: videobutton }">
+                      <input type="checkbox" :disabled="!isStopped()" v-model="videobutton">
+                      <span class="tog-track"></span>
+                      <span>Quality menu button</span>
+                    </label>
+                    <div class="proto-field">
+                      <span class="lbl">Max retries (0 = ∞)</span>
+                      <input class="inp" type="number" min="0" step="1"
+                        :disabled="!isStopped()" v-model="retryCount">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Global content protection (collapsed by default when no license is set) -->
+                <div class="modal-section">
+                  <div class="modal-section-hd collapsible" @click="showContentProtection = !showContentProtection">
+                    <i class="fas fa-shield-alt"></i> Global content protection (key systems)
+                    <i class="fas modal-section-caret"
+                      :class="showContentProtection ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+                  </div>
+                  <div class="drm-grid" v-show="showContentProtection">
+                    <div class="proto-field drm-field-full">
+                      <span class="lbl">Widevine license URL</span>
+                      <input class="inp" type="text" :disabled="!isStopped()"
+                        v-model="globalContentProtection.widevineLicense" placeholder="https://...">
+                    </div>
+                    <div class="proto-field">
+                      <span class="lbl">Widevine audio robustness</span>
+                      <select class="sel" :disabled="!isStopped()"
+                        v-model="globalContentProtection.widevineAudioRobustness">
+                        <option v-for="[label, value] in audioRobustnesses" :value="value">{{ label }}</option>
+                      </select>
+                    </div>
+                    <div class="proto-field">
+                      <span class="lbl">Widevine video robustness</span>
+                      <select class="sel" :disabled="!isStopped()"
+                        v-model="globalContentProtection.widevineVideoRobustness">
+                        <option v-for="[label, value] in videoRobustnesses" :value="value">{{ label }}</option>
+                      </select>
+                    </div>
+                    <div class="proto-field drm-field-full">
+                      <span class="lbl">PlayReady license URL</span>
+                      <input class="inp" type="text" :disabled="!isStopped()"
+                        v-model="globalContentProtection.playreadyLicense" placeholder="https://...">
+                    </div>
+                    <div class="proto-field">
+                      <span class="lbl">PlayReady audio robustness</span>
+                      <input class="inp" type="text" :disabled="!isStopped()"
+                        v-model="globalContentProtection.playreadyAudioRobustness" placeholder="comma-separated">
+                    </div>
+                    <div class="proto-field">
+                      <span class="lbl">PlayReady video robustness</span>
+                      <input class="inp" type="text" :disabled="!isStopped()"
+                        v-model="globalContentProtection.playreadyVideoRobustness" placeholder="comma-separated">
+                    </div>
+                    <div class="proto-field">
+                      <span class="lbl">FairPlay license URL</span>
+                      <input class="inp" type="text" :disabled="!isStopped()"
+                        v-model="globalContentProtection.fairplayLicense" placeholder="https://...">
+                    </div>
+                    <div class="proto-field">
+                      <span class="lbl">FairPlay certificate URL</span>
+                      <input class="inp" type="text" :disabled="!isStopped()"
+                        v-model="globalContentProtection.fairplayCertificate" placeholder="https://...">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Protocols -->
+                <div class="modal-section">
+                  <div class="modal-section-hd">
+                    <i class="fas fa-stream"></i> Protocols
+                    <span class="proto-order-hint">order = fallback priority</span>
+                  </div>
+
+                  <div v-for="proto in protocolsConfig" :key="proto.id"
+                    class="proto-card"
+                    :class="{ active: isProtocolActive(proto), disabled: !proto.enabled }">
+                    <div class="proto-hd">
+                      <label class="tog" :class="{ on: proto.enabled }"
+                        style="border:none; background:none; padding:0;"
+                        @click.stop>
+                        <input type="checkbox" :disabled="!isStopped()" v-model="proto.enabled">
+                        <span class="tog-track"></span>
+                      </label>
+                      <span class="proto-name">{{ proto.label }}</span>
+                      <span class="proto-tag" v-if="isProtocolActive(proto)">Active</span>
+                      <span class="proto-spacer"></span>
+                      <div class="proto-reorder">
+                        <button class="proto-arrow" type="button"
+                          title="Move up"
+                          :disabled="!isStopped() || !canMoveUp(proto)"
+                          @click="moveProtocol(proto, -1)">
+                          <i class="fas fa-chevron-up"></i>
+                        </button>
+                        <button class="proto-arrow" type="button"
+                          title="Move down"
+                          :disabled="!isStopped() || !canMoveDown(proto)"
+                          @click="moveProtocol(proto, 1)">
+                          <i class="fas fa-chevron-down"></i>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class="proto-bd" v-if="proto.enabled && (proto.id === 'webrtc' || proto.contentProtectionCapable)">
+                      <p class="modal-hint" v-if="proto.id === 'llhls'" style="margin-bottom: 4px;">
+                        LL-HLS shares the HLS configuration bucket: an explicit HLS override
+                        always wins over the LL-HLS one.
+                      </p>
+
+                      <!-- WebRTC: signaling select -->
+                      <div class="proto-field" v-if="proto.id === 'webrtc'">
+                        <span class="lbl">Signaling</span>
+                        <select class="sel" :disabled="!isStopped()"
+                          v-model="webrtcSignaling">
+                          <option value="ceeblue-ws">WebSocket (WS)</option>
+                          <option value="whip">HTTP (WHEP)</option>
+                        </select>
+                      </div>
+
+                      <!-- Content protection override (capable protocols only) -->
+                      <template v-if="proto.contentProtectionCapable">
+                        <label class="tog" :class="{ on: proto.contentProtectionOverride }"
+                          style="align-self: flex-start;">
+                          <input type="checkbox" :disabled="!isStopped()" v-model="proto.contentProtectionOverride">
+                          <span class="tog-track"></span>
+                          <span>Override global content protection</span>
+                        </label>
+                        <div class="drm-grid" v-if="proto.contentProtectionOverride">
+                          <div class="proto-field drm-field-full">
+                            <span class="lbl">Widevine license URL</span>
+                            <input class="inp" type="text"
+                              :disabled="!isStopped()"
+                              v-model="proto.contentProtection.widevineLicense" placeholder="https://...">
+                          </div>
+                          <div class="proto-field">
+                            <span class="lbl">Widevine audio robustness</span>
+                            <select class="sel" :disabled="!isStopped()"
+                              v-model="proto.contentProtection.widevineAudioRobustness">
+                              <option v-for="[label, value] in audioRobustnesses" :value="value">{{ label }}</option>
+                            </select>
+                          </div>
+                          <div class="proto-field">
+                            <span class="lbl">Widevine video robustness</span>
+                            <select class="sel" :disabled="!isStopped()"
+                              v-model="proto.contentProtection.widevineVideoRobustness">
+                              <option v-for="[label, value] in videoRobustnesses" :value="value">{{ label }}</option>
+                            </select>
+                          </div>
+                          <div class="proto-field drm-field-full">
+                            <span class="lbl">PlayReady license URL</span>
+                            <input class="inp" type="text"
+                              :disabled="!isStopped()"
+                              v-model="proto.contentProtection.playreadyLicense" placeholder="https://...">
+                          </div>
+                          <div class="proto-field">
+                            <span class="lbl">PlayReady audio robustness</span>
+                            <input class="inp" type="text"
+                              :disabled="!isStopped()"
+                              v-model="proto.contentProtection.playreadyAudioRobustness" placeholder="comma-separated">
+                          </div>
+                          <div class="proto-field">
+                            <span class="lbl">PlayReady video robustness</span>
+                            <input class="inp" type="text"
+                              :disabled="!isStopped()"
+                              v-model="proto.contentProtection.playreadyVideoRobustness" placeholder="comma-separated">
+                          </div>
+                          <div class="proto-field">
+                            <span class="lbl">FairPlay license URL</span>
+                            <input class="inp" type="text"
+                              :disabled="!isStopped()"
+                              v-model="proto.contentProtection.fairplayLicense" placeholder="https://...">
+                          </div>
+                          <div class="proto-field">
+                            <span class="lbl">FairPlay certificate URL</span>
+                            <input class="inp" type="text"
+                              :disabled="!isStopped()"
+                              v-model="proto.contentProtection.fairplayCertificate" placeholder="https://...">
+                          </div>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="modal-ft">
+                <button class="btn btn-primary" @click="closeSettings()">Done</button>
+              </div>
+            </div>
+          </div>
+        </template>
+
       </div>
+
+      <footer class="foot">
+        <span>video.js <b>{{ VERSIONS.videojs }}</b></span>
+        <span>@ceeblue/videojs-plugins <b>{{ VERSIONS.plugin }}</b></span>
+      </footer>
     </div>
-  </div>
 
-  <script type="module">
-    // development version, includes helpful console warnings
-    // import { createApp } from 'https://cdn.jsdelivr.net/npm/vue@3/dist/vue.esm-browser.js';
-    // production version, optimized for size and speed
-    import { createApp } from 'https://cdn.jsdelivr.net/npm/vue@3/dist/vue.esm-browser.prod.js';
+    <script type="module">
+    // The wrts-client bundle brings the UITimeline widget and the web-utils helpers (UIMetrics…)
+    import { UITimeline, utils } from 'https://cdn.jsdelivr.net/npm/@ceeblue/wrts-client@2.1.0/dist/wrts-client.bundle.min.js';
+    import { createApp, nextTick } from 'https://cdn.jsdelivr.net/npm/vue@3/dist/vue.esm-browser.prod.js';
     import 'https://cdn.jsdelivr.net/npm/webrtc-adapter/out/adapter.js';
-    import 'https://vjs.zencdn.net/8.20.0/video.min.js';
+    import 'https://cdn.jsdelivr.net/npm/video.js@8.22.0/dist/video.min.js';
+    import 'https://cdn.jsdelivr.net/npm/videojs-contrib-eme@5.5.2/dist/videojs-contrib-eme.js';
     import '../dist/videojs-plugins.js';
-    import { Player } from './js/Player.js';
 
-    const SourceType = videojs.getPlugin('SourceController').SourceType;
-    const WebRTCSourceHandler = videojs.getTech('Html5').sourceHandlers.find((value) => value.name == 'ceeblue/videojs-plugins');
+    const { Util, NetAddress, UIMetrics } = utils;
+    const Ceeblue = videojs.getPlugin('ceeblue');
+    const options = Util.caseInsensitive(Util.options());
 
-    const {
-          Util,
-      NetAddress,
-      Connect,
-    } = WebRTCSourceHandler.webrtcClient.utils;
-    console.log('webrtc-client version:', WebRTCSourceHandler.webrtcClient.VERSION);
+    const VERSIONS = { videojs: videojs.VERSION, plugin: Ceeblue.version };
 
     const PlayState = {
       PLAYING: 'PLAYING',
       STARTING: 'STARTING',
       STOPPED: 'STOPPED'
     };
+
+    const THEME_KEY = 'wrts-theme';
+    // 'auto' follows the OS setting and is the absence of a stored choice
+    const THEME_CYCLE = ['auto', 'light', 'dark'];
+    const PANELS = ['bottom', 'right', 'hidden'];
+    const PROTOCOL_LABELS = {
+      wrts: 'WebRTS',
+      webrtc: 'WebRTC',
+      llhls: 'LL-HLS',
+      hls: 'HLS',
+      dash: 'DASH'
+    };
+
+    // Graph series, in display order: a series shows once it has a value
+    const METRICS = [
+      'Bandwidth', 'A/V offset', 'Video FPS', 'Buffer', 'Latency', 'Playback rate', 'Playback speed',
+      'Track audio', 'Track video', 'Skipped audio', 'Skipped video', 'Stalls',
+      'Packet loss', 'Nack', 'RTT', 'Jitter', 'Dropped FPS'
+    ];
+
+    // Beyond that the oldest rows are dropped, the messages panel is a tail not an archive
+    const MAX_MESSAGES = 200;
+
+    // Content protection is meaningful for the protocols that flow through Video.js HTTP / WRTS sources.
+    const CONTENT_PROTECTION_CAPABLE = new Set(['wrts', 'llhls', 'hls', 'dash']);
+
+    function emptyContentProtection() {
+      return {
+        widevineLicense: '',
+        widevineAudioRobustness: '',
+        widevineVideoRobustness: '',
+        playreadyLicense: '',
+        playreadyAudioRobustness: '',
+        playreadyVideoRobustness: '',
+        fairplayLicense: '',
+        fairplayCertificate: ''
+      };
+    }
+
+    function hasContentProtection(cp) {
+      return Object.values(cp).some(Boolean);
+    }
+
+    function parseRobustness(value) {
+      return (value || '').split(',').map(s => s.trim()).filter(Boolean);
+    }
+
+    // Widevine / PlayReady accept either a string license URL or a config object.
+    // Robustness is expressed as intent (a license URL plus audio/video robustness
+    // levels); the ceeblue plugin normalizes it into the EME supportedConfigurations
+    // shape videojs-contrib-eme expects before handing it to the browser.
+    function buildKeySystemEntry(license, audioRob, videoRob) {
+      if (!license) return undefined;
+      const audio = parseRobustness(audioRob);
+      const video = parseRobustness(videoRob);
+
+      if (!audio.length && !video.length) return license;
+      const config = { url: license };
+
+      if (audio.length) config.audioRobustness = audio;
+      if (video.length) config.videoRobustness = video;
+      return config;
+    }
+
+    function buildKeySystems(cp) {
+      const out = {};
+      const widevine = buildKeySystemEntry(cp.widevineLicense, cp.widevineAudioRobustness, cp.widevineVideoRobustness);
+
+      if (widevine) out['com.widevine.alpha'] = widevine;
+
+      const playready = buildKeySystemEntry(cp.playreadyLicense, cp.playreadyAudioRobustness, cp.playreadyVideoRobustness);
+
+      if (playready) out['com.microsoft.playready'] = playready;
+
+      if (cp.fairplayLicense || cp.fairplayCertificate) {
+        out['com.apple.fps'] = {
+          licenseUri: cp.fairplayLicense || undefined,
+          certificateUri: cp.fairplayCertificate || undefined
+        };
+      }
+      return Object.keys(out).length ? out : undefined;
+    }
+
+    // URL-safe base64 for UTF-8 strings, so the value sits in a query parameter unencoded
+    function utf8ToBase64Url(str) {
+      let binary = '';
+
+      for (const byte of new TextEncoder().encode(str)) binary += String.fromCharCode(byte);
+      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function base64UrlToUtf8(str) {
+      const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice(0, (4 - str.length % 4) % 4);
+
+      return new TextDecoder().decode(Uint8Array.from(atob(padded), c => c.charCodeAt(0)));
+    }
+
+    // Util.options() casts values: `?flag` reads as true, `?flag=false` as false
+    function flag(value) {
+      const str = String(value).toLowerCase();
+
+      return value != null && str !== 'false' && str !== '0';
+    }
+
+    // ...and `?stream=1234` as a number
+    function text(value) {
+      return value == null || typeof value === 'boolean' ? '' : String(value);
+    }
+
+    function kbps(bitRate) {
+      return Math.round(bitRate / 1000) + 'kbps';
+    }
+
+    // A value with a scheme (`https://`, `wss://`...) is a URL to play, otherwise a stream name
+    function isURL(value) {
+      return /^[a-z][a-z0-9+.-]*:\/\//i.test(String(value ?? '').trim());
+    }
+
+    // Protocol of a URL, from its extension (or `?ext=`) then from Ceeblue's path conventions
+    // (/webrtc/<stream>, /wrts/<stream>.rts, /cmaf/<stream>/index.m3u8...); undefined when it can't tell
+    function detectProtocol(value) {
+      let url;
+
+      try {
+        url = new URL(String(value).trim());
+      } catch (_) {
+        return undefined;
+      }
+      const segments = url.pathname.toLowerCase().split('/').filter(Boolean);
+      const file = segments[segments.length - 1] || '';
+      const dot = file.lastIndexOf('.');
+      const ext = (url.searchParams.get('ext') || (dot >= 0 ? file.slice(dot + 1) : '')).replace(/^\./, '').toLowerCase();
+
+      if (ext === 'm3u8') {
+        return segments[0] === 'cmaf' ? 'llhls' : 'hls';
+      }
+      if (ext === 'mpd') {
+        return 'dash';
+      }
+      if (/^wss?:$/i.test(url.protocol) || segments.includes('webrtc') || segments.includes('whep')) {
+        return 'webrtc';
+      }
+      if (segments.includes('wrts') || ext === 'rts') {
+        return 'wrts';
+      }
+      return undefined;
+    }
+
+    function storedTheme() {
+      try {
+        const value = localStorage.getItem(THEME_KEY);
+
+        return value === 'light' || value === 'dark' ? value : 'auto';
+      } catch (_) {
+        return 'auto';
+      }
+    }
+
+    // Per page, as the other Ceeblue demos' panels differ
+    function panelKey() {
+      const page = location.pathname.split('/').pop().replace(/\.html?$/i, '') || 'index';
+
+      return 'ceeblue-panel-' + page;
+    }
+
+    function storedPanel() {
+      try {
+        const value = localStorage.getItem(panelKey());
+
+        return PANELS.includes(value) ? value : undefined;
+      } catch (_) {
+        return undefined;
+      }
+    }
+
+    // `?panel=`, for that visit only
+    function panelParam() {
+      const value = text(options.panel).toLowerCase();
+
+      return PANELS.includes(value) ? value : undefined;
+    }
+
+    // navigator.clipboard needs a secure context, falls back on a selected textarea (plain-http LAN access)
+    async function copyText(value) {
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch (_) {
+        const area = document.createElement('textarea');
+        let ok = false;
+
+        area.value = value;
+        area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+        document.body.appendChild(area);
+        area.select();
+        try { ok = document.execCommand('copy'); } catch (_e) { /* ignore */ }
+        area.remove();
+        return ok;
+      }
+    }
+
+    // Protocols played by Video.js VHS, whose metrics come from the video element and VHS
+    const VHS_PROTOCOLS = ['llhls', 'hls', 'dash'];
+
+    // Media buffered ahead of the playhead, in seconds
+    function bufferAhead(video) {
+      const { buffered, currentTime } = video;
+
+      for (let i = 0; i < buffered.length; ++i) {
+        if (currentTime >= buffered.start(i) - 0.1 && currentTime <= buffered.end(i)) {
+          return buffered.end(i) - currentTime;
+        }
+      }
+      return 0;
+    }
+
+    // Phone-sized viewport, where the settings eat the room of the graph
+    function isSmallScreen() {
+      return matchMedia('(max-width: 680px), (max-height: 500px)').matches;
+    }
+
+    // Compact UTC timestamp for download file names, e.g. `20261016T142530Z`
+    function downloadDate() {
+      return new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+    }
+
+    // On-screen log overlay for on-device debugging (e.g. Android with no working
+    // chrome://inspect). Append `?debugoverlay` to the URL to enable. Captures console
+    // output (videojs.log routes through the console too) into a copyable panel.
+    function setupDebugOverlay() {
+      const PANEL_VH = 40; // expanded height
+      const MAX_ROWS = 500; // cap retained log rows to avoid unbounded DOM/memory growth
+      const panel = document.createElement('div');
+
+      panel.style.cssText =
+        'position:fixed;bottom:0;left:0;right:0;z-index:99999;' +
+        'background:rgba(0,0,0,.85);font:11px/1.35 monospace;';
+      const header = document.createElement('div');
+
+      header.style.cssText =
+        'display:flex;gap:8px;align-items:center;padding:3px 6px;' +
+        'background:#111;color:#ccc;border-top:1px solid #333;cursor:pointer;user-select:none';
+      const title = document.createElement('span');
+
+      title.textContent = '▾ debug logs';
+      title.style.flex = '1';
+      const copyBtn = document.createElement('button');
+
+      copyBtn.textContent = 'copy';
+      copyBtn.style.cssText = 'font:11px monospace';
+      const clearBtn = document.createElement('button');
+
+      clearBtn.textContent = 'clear';
+      clearBtn.style.cssText = 'font:11px monospace';
+      const box = document.createElement('div');
+
+      box.style.cssText =
+        'overflow:auto;color:#9f9;padding:4px 6px;white-space:pre-wrap;word-break:break-word;' +
+        'height:' + PANEL_VH + 'vh';
+      header.append(title, copyBtn, clearBtn);
+      panel.append(header, box);
+
+      let collapsed = false;
+      const apply = () => {
+        box.style.display = collapsed ? 'none' : 'block';
+        title.textContent = (collapsed ? '▸' : '▾') + ' debug logs';
+        document.body.style.paddingBottom = collapsed ? '26px' : 'calc(' + PANEL_VH + 'vh + 26px)';
+      };
+
+      header.onclick = (e) => {
+        if (e.target === clearBtn || e.target === copyBtn) {
+          return;
+        }
+        collapsed = !collapsed;
+        apply();
+      };
+      clearBtn.onclick = () => { box.textContent = ''; };
+      copyBtn.onclick = () => {
+        const text = Array.from(box.children).map((r) => r.textContent).join('\n');
+        const done = (ok) => {
+          copyBtn.textContent = ok ? 'copied!' : 'copy failed';
+          setTimeout(() => { copyBtn.textContent = 'copy'; }, 1500);
+        };
+
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(() => done(true), () => done(false));
+        } else {
+          const ta = document.createElement('textarea');
+
+          ta.value = text;
+          ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          let ok = false;
+
+          try { ok = document.execCommand('copy'); } catch (_) { /* ignore */ }
+          document.body.removeChild(ta);
+          done(ok);
+        }
+      };
+
+      const ready = () => { document.body.appendChild(panel); apply(); };
+
+      document.readyState === 'loading' ? addEventListener('DOMContentLoaded', ready) : ready();
+
+      const appendRow = (level, args) => {
+        const line = args
+          .map((a) => (typeof a === 'object' && a !== null ? Util.stringify(a) : String(a)))
+          .join(' ');
+        const row = document.createElement('div');
+
+        row.style.color = level === 'error' ? '#f55' : level === 'warn' ? '#fd5' : '#9f9';
+        const d = new Date();
+        const ts =
+          String(d.getHours()).padStart(2, '0') + ':' +
+          String(d.getMinutes()).padStart(2, '0') + ':' +
+          String(d.getSeconds()).padStart(2, '0') + '.' +
+          String(d.getMilliseconds()).padStart(3, '0');
+
+        row.textContent = `${ts} [${level}] ${line}`;
+        const slack = 4; // px tolerance for "at bottom"
+        const wasAtBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - slack;
+        const sel = window.getSelection();
+        const selecting = sel && !sel.isCollapsed && box.contains(sel.anchorNode);
+
+        box.appendChild(row);
+        while (box.childElementCount > MAX_ROWS) {
+          box.removeChild(box.firstChild);
+        }
+        if (wasAtBottom && !selecting) {
+          box.scrollTop = box.scrollHeight;
+        }
+      };
+
+      // Mirror the console into the panel without silencing the real console.
+      for (const level of ['log', 'info', 'warn', 'error']) {
+        const original = typeof console[level] === 'function' ? console[level].bind(console) : () => {};
+
+        console[level] = (...args) => {
+          original(...args);
+          appendRow(level, args);
+        };
+      }
+    }
+
+    if (options.debugoverlay) {
+      setupDebugOverlay();
+    }
+
     // /!\ keep this outside of the app to avoid issues with vuejs proxying)
     let player = null; // the videojs Player
+    let textTracksBound = false;
 
-    createApp({
+    const app = createApp({
       data() {
         return {
-          PlayState: PlayState,
+          PlayState,
+          VERSIONS,
           playState: PlayState.STOPPED,
 
-          streamName: '',
-          accessToken: null,
-          host: null,
+          // Stream identification
+          // A stream name, or a URL played alone (`?url=`)
+          streamName: text(options.url) || text(options.stream),
+          accessToken: text(options.token) || text(options.accessToken),
+          host: text(options.host),
+          defaultHost: location.host,
 
-          audio: null,
-          video: null,
-          audiobutton: true,
+          // Optional URL-driven flags
+          audioTrack: options.audio,
+          videoTrack: options.video,
           videobutton: true,
           retryCount: 0,
           auto: true,
+          // Metrics panel: 'bottom', 'right' (wide screens only, below otherwise) or 'hidden'
+          panel: panelParam() ?? storedPanel() ?? 'bottom',
+          linkCopy: null,
+          controlsHidden: false,
+          // Manual playback-rate override for testing (?playbackRate=auto|x<rate>). 'auto'
+          // hands control back to the WRTS adaptive rate; the selector shows only when set.
+          rateOverride: (typeof options.playbackRate === 'string' && options.playbackRate) || 'auto',
+          showRateOverride: options.playbackRate != null,
 
-          connectorTypes: ['WebSocket (WS)', 'HTTP (WHEP)'],
-          connectorType: 'WebSocket (WS)',
-          sources: [SourceType.WEBRTC, SourceType.LLHLS, SourceType.DASH, SourceType.HLS],
+          theme: storedTheme(),
+
+          // Current playback metadata
           source: '',
+          selectedSource: text(options.protocol),
+          supportedCDMs: null,
+          currentSourceEncrypted: false,
+          currentSourceKeySystems: null,
+          activeCDM: '',
+          boundTechElement: null,
+          behindLive: false,
 
-          dataMessages: '',
-          quality: '',
+          // Bottom panel
+          activeBottomTab: 'graph',
+          messages: [],
+          unreadMessages: 0,
+
+          // Timeline toolbar, mirroring the UITimeline widget state
+          tlAxis: 'reception', // 'media' (DTS) | 'reception' (wall-clock)
+          tlFollowing: true, // pinned to live | frozen for inspection
+          tlWindow: 10, // visible window in seconds
+          tlWindows: [5, 10, 30, 60],
+
+          // Settings modal
+          showSettings: false,
+          // Global content-protection section starts collapsed unless a license is configured.
+          showContentProtection: false,
+
+          // WebRTC signaling
+          webrtcSignaling: /^https?:\/\//i.test(text(options.host)) ? 'whip' : 'ceeblue-ws',
+
+          // Global content protection (blank by default — fill in via UI or URL settings)
+          globalContentProtection: emptyContentProtection(),
+
+          // Widevine-only robustness presets. Keys are display labels, values are the
+          // comma-joined robustness strings stored on `*AudioRobustness`/`*VideoRobustness`.
+          // PlayReady has no standard preset list, so its inputs are free-form text.
+          audioRobustnesses: new Map([
+            ['HW & SW', 'HW_SECURE_CRYPTO,SW_SECURE_CRYPTO'],
+            ['SW', 'SW_SECURE_CRYPTO'],
+            ['HW', 'HW_SECURE_CRYPTO'],
+            ['All', 'HW_SECURE_ALL,HW_SECURE_CRYPTO,SW_SECURE_CRYPTO'],
+            ['(empty)', '']
+          ]),
+          videoRobustnesses: new Map([
+            ['HW & SW', 'HW_SECURE_DECODE,SW_SECURE_DECODE'],
+            ['SW', 'SW_SECURE_DECODE'],
+            ['HW', 'HW_SECURE_DECODE'],
+            ['All', 'HW_SECURE_ALL,HW_SECURE_DECODE,SW_SECURE_DECODE'],
+            ['(empty)', '']
+          ]),
+
+          // Per-protocol config (enable/disable + content protection override). HLS is off by
+          // default since LL-HLS already covers the HLS adaptive case for low-latency demos.
+          // The array order is the protocol priority; users can reorder via the UI arrows.
+          protocolsConfig: Ceeblue.protocols.map((id) => ({
+            id,
+            label: PROTOCOL_LABELS[id] || id.toUpperCase(),
+            enabled: id !== 'hls',
+            contentProtectionCapable: CONTENT_PROTECTION_CAPABLE.has(id),
+            contentProtectionOverride: false,
+            contentProtection: emptyContentProtection()
+          })),
+
+          // Video.js plugin options
+          sourceButton: true,
+
+          // WebRTS
+          adaptiveFrameSkipping: true,
+          bufferMin: 200,
+          bufferMax: '',
+          netDescription: '',
+          netPreset: '-auto-',
+          netPresets: new Map([
+            ['-auto-', [
+              'Dynamically adjusts the maximum buffer limit based on the configured minimum buffer limit and current network conditions.'
+            ]],
+            ['-manual-', [
+              'Manually configure a buffer window large enough to compensate for variations caused by network fluctuations.'
+            ]],
+            ['ideal', [
+              'Ideal network conditions for low latency: streamer and player are geographically close with minimal intermediary hops.',
+              200, 500 // 350 ms
+            ]],
+            ['normal', [
+              'A stable and reliable network between streamer and player, making their geographical distance negligible.',
+              400, 800 // 600ms
+            ]],
+            ['distant', [
+              'Streamer and player are significantly distant and/or the connection involves multiple intermediaries (e.g., VPNs, CDN providers).',
+              1000, 2000 // 1.5 seconds
+            ]],
+            ['unstable', [
+              'A resilient configuration designed for maximum stability even on challenging networks, prioritizing robustness over low latency.',
+              2000, 4000 // 3 seconds
+            ]]
+          ]),
+
+          // Stats: display label => array of samples, one per poll
+          hasMetrics: false,
+          stats: new Map(METRICS.map(name => [name, []])),
+          times: [],
+          deltaStats: {}
+        };
+      },
+      computed: {
+        enabledProtocols() {
+          return this.protocolsConfig.filter((proto) => proto.enabled);
+        },
+        // The order the plugin tries the protocols in, the picked one first
+        protocolOrder() {
+          return this.getEnabledProtocols(this.selectedSource);
+        },
+        isUrlSource() {
+          return isURL(this.streamName);
+        },
+        detectedProtocol() {
+          return this.isUrlSource ? detectProtocol(this.streamName) : undefined;
+        },
+        // The protocol the selector shows: the URL's, else the one picked ('' for Auto)
+        protocolChoice() {
+          return this.detectedProtocol || this.selectedSource;
+        },
+        // Running protocol, otherwise the one play() would use
+        currentProtocol() {
+          return this.source || this.protocolChoice;
+        },
+        hasGlobalLicense() {
+          const cp = this.globalContentProtection;
+
+          return !!(cp.widevineLicense || cp.playreadyLicense || cp.fairplayLicense);
         }
       },
       created() {
-        const options = Util.options();
-        // init values
-        const host = options.host;
-        this.host = new NetAddress(host || location.host, 443);
-        this.streamName = options.stream;
-        this.accessToken = options.accesstoken || options.token;
+        // Kept in the address bar until the user picks a placement
+        this._panelParam = panelParam();
 
-        this.audioTrack = options.audio;
-        this.videoTrack = options.video;
-        this.audiobutton = options.audiobutton;
-        this.videobutton = options.videobutton;
-        this.retryCount = options.retryCount;
-        this.auto = options.auto !== false;
-        this.connectorType = host && host.toLowerCase().startsWith('http')? this.connectorTypes[1] : this.connectorTypes[0];
+        // Everything else is encoded as a single base64 JSON blob in `settings`.
+        let settings = null;
+
+        if (typeof options.settings === 'string') {
+          try {
+            settings = JSON.parse(base64UrlToUtf8(options.settings));
+          } catch (err) {
+            console.warn('Invalid settings parameter:', err);
+          }
+        }
+
+        if (settings) {
+          // Sources: order matters; enable/disable, signaling, and per-protocol contentProtection.
+          if (Array.isArray(settings.sources)) {
+            const byId = Object.fromEntries(this.protocolsConfig.map((p) => [p.id, p]));
+            const reordered = [];
+
+            for (const entry of settings.sources) {
+              const proto = byId[entry?.protocol];
+
+              if (!proto || reordered.includes(proto)) continue;
+              proto.enabled = entry.enabled !== false;
+              if (proto.id === 'webrtc' && entry.signaling) {
+                this.webrtcSignaling = entry.signaling;
+              }
+              if (proto.contentProtectionCapable && entry.contentProtection) {
+                Object.assign(proto.contentProtection, entry.contentProtection);
+                proto.contentProtectionOverride = true;
+              }
+              reordered.push(proto);
+            }
+            for (const proto of this.protocolsConfig) {
+              if (!reordered.includes(proto)) {
+                proto.enabled = false;
+                reordered.push(proto);
+              }
+            }
+            this.protocolsConfig = reordered;
+          }
+
+          if (settings.contentProtection) {
+            Object.assign(this.globalContentProtection, settings.contentProtection);
+          }
+
+          const wrts = settings.wrts || {};
+
+          this.adaptiveFrameSkipping = !wrts.reliable;
+          if (this.netPresets.has(wrts.profile)) {
+            this.netPreset = wrts.profile;
+          }
+          if (wrts.bufferLimitLow != null) {
+            this.bufferMin = Number(wrts.bufferLimitLow);
+          }
+          if (wrts.bufferLimitHigh != null) {
+            this.bufferMax = Number(wrts.bufferLimitHigh);
+          }
+
+          const player = settings.player || {};
+
+          this.auto = player.auto !== false;
+          this.retryCount = player.retryCount || 0;
+          this.sourceButton = player.sourceButton !== false;
+          this.videobutton = player.videobutton !== false;
+        }
+
+        // A preset other than -manual- (re)computes its limits
+        if (this.netPreset === '-manual-') {
+          this.setBuffer(this.bufferMin, this.bufferMax);
+        } else {
+          this.setBuffer(this.netPreset === '-auto-' ? this.bufferMin : undefined);
+        }
+        this.applyPanel();
+      },
+      mounted() {
+        // Auto follows the OS setting live
+        matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+          if (this.theme === 'auto') this.applyTheme();
+        });
+
+        this.uiStats = new UIMetrics(this.$refs.stats);
+
+        // Timeline widget: owns its canvas/tooltip and render loop, fed per sample (WebRTS).
+        // Grabbing its overview auto-freezes it, so the follow button must follow.
+        this.uiTimeline = new UITimeline(this.$refs.timelineBox);
+        this.uiTimeline.axis = this.tlAxis;
+        this.uiTimeline.windowDuration = this.tlWindow;
+        this.uiTimeline.getMediaTime = () => {
+          const wrtsPlayer = this.getCurrentWrtsSource()?.wrtsPlayer;
+
+          return wrtsPlayer?.running ? wrtsPlayer.currentTime * 1000 : undefined;
+        };
+        this.uiTimeline.onFollowingChange = following => {
+          this.tlFollowing = following;
+        };
+
+        // Instantiate Video.js eagerly so the big play button is visible from the
+        // start. The ceeblue plugin is only installed once the user has stream
+        // params and triggers playback (either via the page's Play button or the
+        // big play button itself, which routes to the same startPlayback path).
+        player = videojs(this.$refs.videoPlayer, this.buildBaseOptions());
+        this.bindPlayerEvents();
+
+        const bigPlayButton = player.getChild('BigPlayButton');
+
+        if (bigPlayButton) {
+          // On touch screens Video.js turns a short touch into 'tap' and cancels the click
+          bigPlayButton.on(['click', 'tap'], () => {
+            if (this.isStopped()) this.startPlayback();
+          });
+        }
+
+        this.sampleMetrics();
+      },
+      watch: {
+        showSettings(value) {
+          document.body.classList.toggle('modal-open', value);
+        },
+        panel() {
+          this.applyPanel();
+        }
       },
       methods: {
-        startPlayback(selectedSource) {
-          this.playState = PlayState.STARTING;
-
-          // filter query params
-          const query = {};
-          if (this.audioTrack) {
-            query.audio=this.audioTrack;
-          }
-          if (this.videoTrack) {
-            query.video=this.videoTrack;
-          }
-          if (!player) {
-            const playerOptions = {
-              responsive: true,
-              html5: {
-                nativeControlsForTouch: false,
-                vhs: {overrideNative: true},
-                nativeAudioTracks: false,
-                nativeVideoTracks: false,
-              },
-              // Ceeblue specific options
-              qualityButton: this.videobutton,
-              retryCount: this.retryCount,
-              auto: this.auto
+        // ── Theme: auto → light → dark, auto follows the OS setting and isn't stored ──
+        cycleTheme() {
+          this.theme = this.nextTheme();
+          try {
+            if (this.theme === 'auto') {
+              localStorage.removeItem(THEME_KEY);
+            } else {
+              localStorage.setItem(THEME_KEY, this.theme);
             }
+          } catch (_) { /* ignore */ }
+          this.applyTheme();
+        },
+        nextTheme() {
+          return THEME_CYCLE[(THEME_CYCLE.indexOf(this.theme) + 1) % THEME_CYCLE.length];
+        },
+        applyTheme() {
+          const dark = this.theme === 'auto' ? matchMedia('(prefers-color-scheme: dark)').matches : this.theme === 'dark';
 
-            // Build the sources list with custom options for WebRTC
-            const protocol = this.connectorType === this.connectorTypes[1]? 'https' : 'wss';
-            const connectParams = {
-              endPoint: protocol + '://' + this.host.toString(),
-              streamName:this.streamName,
-              accessToken:this.accessToken,
-              query
-            };
-            const sources = [];
-            for (let i = 0; i < this.sources.length; i++) {
-              let source = this.sources[i];
-              if (source == SourceType.WEBRTC) {
-                // This is an example of custom Source Object to pass options to the WebRTC source handler
-                // You can also customize every source type in the same way
-                source = {
-                  src: Connect.buildURL(Connect.Type.WEBRTC, connectParams, protocol).toString(),
-                  // Ceeblue specific options
-                  iceserver: {
-                    urls: ['turn:' + this.host.domain + ':3478?transport=tcp', 'turn:' + this.host.domain + ':3478'],
-                    username: 'ceeblue',
-                    credential: 'ceeblue'
-                  },
-                  audiobutton: this.audiobutton,
-                  data: true
-                };
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        },
+        themeIcon() {
+          return { auto: 'fa-circle-half-stroke', light: 'fa-sun', dark: 'fa-moon' }[this.theme];
+        },
+        themeTooltip() {
+          const current = this.theme === 'auto' ? 'auto, follows the system' : this.theme;
+
+          return `Theme: ${current} (click for ${this.nextTheme()})`;
+        },
+
+        // ── Panel placement and share link ──
+        applyPanel() {
+          // The CSS only splits into two columns on wide screens; this just flags <html>.
+          document.documentElement.classList.toggle('layout-side', this.panel === 'right');
+          document.documentElement.classList.toggle('panel-hidden', this.panel === 'hidden');
+        },
+        setPanel(value) {
+          if (this.panel !== 'hidden') {
+            this._shownPanel = this.panel; // where showPanel() brings it back
+          }
+          this.panel = value;
+          try {
+            localStorage.setItem(panelKey(), value);
+          } catch (_) { /* ignore */ }
+          // The query parameter was for that visit, a reload now keeps the choice
+          this._panelParam = undefined;
+          this.updateURL();
+        },
+        showPanel() {
+          if (this.panel === 'hidden') {
+            // Back where it was, else where the user prefers it (a shared link may have hidden it)
+            const stored = storedPanel();
+
+            this.setPanel(this._shownPanel || (stored !== 'hidden' && stored) || 'bottom');
+          }
+        },
+        async shareLink() {
+          const ok = await copyText(location.origin + this.buildURL(this.panel));
+
+          this.linkCopy = ok ? 'ok' : 'failed';
+          clearTimeout(this._linkCopyTimer);
+          this._linkCopyTimer = setTimeout(() => { this.linkCopy = null; }, ok ? 1500 : 4000);
+        },
+        shareTitle() {
+          if (this.linkCopy === 'ok') {
+            return 'Link copied to the clipboard';
+          }
+          if (this.linkCopy === 'failed') {
+            return 'Copy failed, the browser refused the clipboard';
+          }
+          return 'Copy a link to this page with its settings and panel layout';
+        },
+
+        // ── Protocol selector ──
+        protocolLabel(id) {
+          return PROTOCOL_LABELS[id] || id.toUpperCase();
+        },
+        // HLS plays through Video.js VHS, the hls.js wordmark would mislead
+        hasLogo(id) {
+          return id === 'wrts' || id === 'webrtc' || id === 'dash';
+        },
+        selectProtocol(id) {
+          this.selectedSource = id;
+          this.onProtocolSelect();
+        },
+
+        // ── Settings modal ──
+        openSettings() {
+          // Expand content protection only when a license is already configured; otherwise
+          // keep it minimized to reduce clutter for the common no-DRM case.
+          this.showContentProtection = this.hasGlobalLicense;
+          this.showSettings = true;
+        },
+        closeSettings() {
+          this.showSettings = false;
+          this.updateURL();
+        },
+
+        // ── URL state ──
+        buildSettings() {
+          // Everything that isn't host/stream/token rides in a single `settings` blob whose
+          // `sources` array order is the protocol priority.
+          const sources = this.protocolsConfig.map((proto) => {
+            const entry = { protocol: proto.id, enabled: proto.enabled };
+
+            if (proto.id === 'webrtc' && this.webrtcSignaling !== 'ceeblue-ws') {
+              entry.signaling = this.webrtcSignaling;
+            }
+            if (proto.contentProtectionCapable && proto.contentProtectionOverride
+                && hasContentProtection(proto.contentProtection)) {
+              entry.contentProtection = { ...proto.contentProtection };
+            }
+            return entry;
+          });
+
+          const settings = { sources };
+
+          if (hasContentProtection(this.globalContentProtection)) {
+            settings.contentProtection = { ...this.globalContentProtection };
+          }
+
+          const wrts = {};
+
+          if (!this.adaptiveFrameSkipping) wrts.reliable = true;
+          if (this.netPreset !== '-auto-') wrts.profile = this.netPreset;
+          if (this.netPreset === '-auto-' || this.netPreset === '-manual-') wrts.bufferLimitLow = Number(this.bufferMin);
+          if (this.netPreset === '-manual-' && this.bufferMax !== '') wrts.bufferLimitHigh = Number(this.bufferMax);
+          if (Object.keys(wrts).length) settings.wrts = wrts;
+
+          const player = {};
+
+          if (!this.auto) player.auto = false;
+          if (this.retryCount) player.retryCount = Number(this.retryCount);
+          if (!this.sourceButton) player.sourceButton = false;
+          if (!this.videobutton) player.videobutton = false;
+          if (Object.keys(player).length) settings.player = player;
+
+          return settings;
+        },
+        // Keeps the address bar shareable: replaceState so settings tweaks don't stack history entries
+        updateURL() {
+          history.replaceState(null, '', this.buildURL(this._panelParam));
+        },
+        // Page path and query carrying the current settings, plus `panel` when given
+        buildURL(panel) {
+          const params = new URLSearchParams();
+
+          if (this.isUrlSource) {
+            params.set('url', this.streamName.trim());
+          } else {
+            if (this.host.trim()) params.set('host', this.host.trim());
+            if (this.streamName.trim()) params.set('stream', this.streamName.trim());
+          }
+          if (this.accessToken.trim()) params.set('token', this.accessToken.trim());
+          // A URL that tells its protocol needs none
+          if (this.selectedSource && !this.detectedProtocol) params.set('protocol', this.selectedSource);
+          if (this.audioTrack != null) params.set('audio', String(this.audioTrack));
+          if (this.videoTrack != null) params.set('video', String(this.videoTrack));
+          if (panel) params.set('panel', panel);
+          if (options.debugoverlay) params.set('debugoverlay', '');
+          if (this.showRateOverride) params.set('playbackRate', this.rateOverride);
+          params.set('settings', utf8ToBase64Url(JSON.stringify(this.buildSettings())));
+
+          // ':' and '/' are valid in a query, keep them readable; flags go without '='
+          const encode = value => encodeURIComponent(value).replace(/%3A/gi, ':').replace(/%2F/gi, '/');
+          const query = [...params].map(([name, value]) => encode(name) + (value ? '=' + encode(value) : ''));
+
+          return location.pathname + (query.length ? '?' + query.join('&') : '') + location.hash;
+        },
+
+        // ── Metrics ──
+        sampleMetrics() {
+          // Chained rather than setInterval, so a slow sample can't stack up polls
+          setTimeout(() => this.sampleMetrics(), 700);
+          this.bindWrtsPlayer();
+          this.refreshLiveState();
+
+          const values = this.collectMetrics();
+
+          if (values) {
+            // Frames dropped by the renderer since the previous sample
+            const video = player?.tech?.(true)?.el?.();
+            const now = performance.now();
+            const dropped = video?.getVideoPlaybackQuality?.().droppedVideoFrames;
+            const elapsed = this._prevSampleTime ? (now - this._prevSampleTime) / 1000 : 0;
+
+            if (this.isPlaying()) {
+              values['Dropped FPS'] = (elapsed && dropped != null && this._prevDropped != null
+                ? Math.max(0, dropped - this._prevDropped) / elapsed : 0).toFixed(2);
+            }
+            this._prevDropped = dropped;
+            this._prevSampleTime = now;
+
+            let sampled = false;
+
+            for (const [name, value] of Object.entries(values)) {
+              // A series appears only once it has a value
+              const series = this.stats.get(name);
+
+              if (series && (series.length || value != null)) {
+                series.push(value ?? 0);
+                sampled = true;
               }
-              sources.push(source);
             }
+            if (sampled) {
+              this.hasMetrics = true;
+              this.times.push({
+                time: new Date().toISOString(),
+                mediaTime: player?.currentTime?.() || 0
+              });
+            }
+          } else {
+            this._prevDropped = this._prevSampleTime = undefined;
+          }
+          this.uiStats.display(this.stats);
+        },
+        collectMetrics() {
+          const wrtsPlayer = this.getCurrentWrtsSource()?.wrtsPlayer;
 
-            player = new Player(this.$refs.videoPlayer, connectParams, sources, playerOptions);
-            player.on('sourcechanged', (source) => {
-              console.log('sourcechanged', source);
-              this.dataMessages = '';
-              if (source == null) {
-                this.stopPlayback();
-              } else {
-                const qualityLevels = player.player.qualityLevels();
-                qualityLevels.on('change', (e) => {
-                  if (qualityLevels.selectedIndex < 0)
-                    return;
-                  const quality = qualityLevels[qualityLevels.selectedIndex];
-                  this.quality = quality.width + 'x' + quality.height + ' ' + Math.floor(quality.bitrate/1000) + 'kbps';
-                });
-                if (qualityLevels.selectedIndex >= 0) {
-                  const quality = qualityLevels[qualityLevels.selectedIndex];
-                  this.quality = quality.width + 'x' + quality.height + ' ' + Math.floor(quality.bitrate/1000) + 'kbps';
-                }
-                this.source = source;
-                this.playState = PlayState.PLAYING;
+          if (wrtsPlayer?.running) {
+            return this.collectWrtsMetrics(wrtsPlayer);
+          }
+
+          const webrtcPlayer = this.getCurrentWebRTCSource()?.webRTCPlayer;
+
+          return webrtcPlayer ? this.collectWebRTCMetrics(webrtcPlayer) : this.collectVhsMetrics();
+        },
+        collectWrtsMetrics(wrtsPlayer) {
+          const stats = wrtsPlayer.computeStats();
+          const delta = this.deltaStats;
+          const values = {
+            'Bandwidth': wrtsPlayer.recvByteRate ? kbps(wrtsPlayer.recvByteRate * 8) : undefined,
+            'Video FPS': (stats.videoPerSecond || 0).toFixed(2),
+            'Buffer': stats.bufferAmount ? stats.bufferAmount + 'ms' : undefined,
+            'Latency': stats.latency ? stats.latency + 'ms' : undefined,
+            'Playback rate': (stats.playbackRate || 0).toFixed(2),
+            'Playback speed': (stats.playbackSpeed || 0).toFixed(2),
+            'Track audio': kbps((stats.audioTrackBandwidth || 0) * 8),
+            'Track video': kbps((stats.videoTrackBandwidth || 0) * 8),
+            'Skipped audio': (((stats.skippedAudio || 0) - (delta.skippedAudio || 0)) / 1000).toFixed(1) + 's',
+            'Skipped video': (((stats.skippedVideo || 0) - (delta.skippedVideo || 0)) / 1000).toFixed(1) + 's',
+            'Stalls': (stats.stallCount || 0) - (delta.stallCount || 0)
+          };
+
+          // Received audio end minus video end, positive when audio is ahead
+          if (this._audioEnd != null && this._videoEnd != null) {
+            const offset = this._audioEnd - this._videoEnd;
+
+            values['A/V offset'] = (offset > 0 ? '+' : '') + offset + 'ms';
+          }
+
+          // Automatic buffer: display the learned maximum
+          if (this.netPreset === '-auto-' && this.bufferMax !== wrtsPlayer.bufferLimitHigh) {
+            this.bufferMax = wrtsPlayer.bufferLimitHigh;
+          }
+          return values;
+        },
+        collectWebRTCMetrics(webrtcPlayer) {
+          const stats = webrtcPlayer.computeStats();
+          const delta = this.deltaStats;
+          // Byte rates are in bytes per millisecond, so ×8 gives kbps
+          const byteRate = (stats.audioByteRate || 0) + (stats.videoByteRate || 0) + (stats.dataByteRate || 0);
+
+          return {
+            'Bandwidth': Math.round(byteRate * 8) + 'kbps',
+            'Video FPS': (stats.videoPerSecond || 0).toFixed(2),
+            'Buffer': Math.round(stats.bufferAmount || 0) + 'ms',
+            'Playback speed': (stats.playbackSpeed || 0).toFixed(2),
+            'Track audio': kbps((stats.audioTrackBandwidth || 0) * 8),
+            'Track video': kbps((stats.videoTrackBandwidth || 0) * 8),
+            'Skipped audio': (((stats.skippedAudio || 0) - (delta.skippedAudio || 0)) / 1000).toFixed(1) + 's',
+            'Skipped video': (((stats.skippedVideo || 0) - (delta.skippedVideo || 0)) / 1000).toFixed(1) + 's',
+            'Stalls': (stats.stallCount || 0) - (delta.stallCount || 0),
+            'Packet loss': (stats.lostPacketCount || 0) - (delta.lostPacketCount || 0),
+            'Nack': (stats.nackCount || 0) - (delta.nackCount || 0),
+            'RTT': ((stats.rtt || 0) * 1000).toFixed(0) + 'ms',
+            'Jitter': ((stats.jitter || 0) * 1000).toFixed(0) + 'ms'
+          };
+        },
+        // HLS, LL-HLS and DASH, played by Video.js VHS (or natively by Safari, without VHS stats)
+        collectVhsMetrics() {
+          const tech = player?.tech?.(true);
+          const video = tech?.el?.();
+
+          if (!video || this.isStopped() || !VHS_PROTOCOLS.includes(this.getCurrentProtocol())) {
+            return null;
+          }
+
+          const vhs = tech.vhs;
+          const media = vhs?.playlists?.media?.();
+          const now = performance.now();
+
+          // Decoded frames per second since the previous sample
+          const frames = video.getVideoPlaybackQuality?.().totalVideoFrames;
+          let fps;
+
+          if (frames != null && this._prevFrames != null && now > this._prevFramesTime) {
+            fps = (Math.max(0, frames - this._prevFrames) / ((now - this._prevFramesTime) / 1000)).toFixed(2);
+          }
+          this._prevFrames = frames;
+          this._prevFramesTime = now;
+
+          // Received bitrate (audio + video segments), averaged between the segment
+          // arrivals of the last 10s since segments come in bursts
+          const bytes = vhs?.stats?.mediaBytesTransferred;
+          const arrivals = this._arrivals || (this._arrivals = []);
+          let bandwidth;
+
+          if (bytes != null) {
+            if (arrivals.length && bytes < arrivals[arrivals.length - 1].bytes) {
+              arrivals.length = 0; // new VHS instance
+            }
+            if (!arrivals.length || bytes > arrivals[arrivals.length - 1].bytes) {
+              arrivals.push({ time: now, bytes });
+            }
+            // Keeps one arrival older than the window, as the start of the average
+            while (arrivals.length > 2 && arrivals[1].time <= now - 10000) {
+              arrivals.shift();
+            }
+            const first = arrivals[0];
+            const last = arrivals[arrivals.length - 1];
+
+            if (last.time > first.time) {
+              bandwidth = (last.bytes - first.bytes) * 8 / ((last.time - first.time) / 1000);
+            }
+          }
+
+          // Distance to the newest media of a live playlist; VHS keeps its seekable
+          // end liveEdgeDelay behind it
+          const seekable = player.seekable();
+          let latency;
+
+          if (media && !media.endList && seekable.length) {
+            latency = seekable.end(seekable.length - 1) - video.currentTime
+              + videojs.Vhs.Playlist.liveEdgeDelay(vhs.playlists.main, media);
+          }
+
+          // The rendition's BANDWIDTH as announced by the manifest, not a measure
+          const renditionBitrate = media?.attributes?.BANDWIDTH;
+
+          return {
+            'Bandwidth': bandwidth ? kbps(bandwidth) : undefined,
+            'Track video': renditionBitrate ? kbps(renditionBitrate) : undefined,
+            'Video FPS': fps,
+            'Buffer': Math.round(bufferAhead(video) * 1000) + 'ms',
+            'Latency': latency > 0 ? Math.round(latency * 1000) + 'ms' : undefined,
+            'Playback rate': video.playbackRate.toFixed(2),
+            'Stalls': (this._stalls || 0) - (this.deltaStats.stalls || 0)
+          };
+        },
+        // Cumulative counters, the baseline of a reset
+        counters() {
+          const wrtsPlayer = this.getCurrentWrtsSource()?.wrtsPlayer;
+          const stats = wrtsPlayer?.running
+            ? wrtsPlayer.computeStats()
+            : this.getCurrentWebRTCSource()?.webRTCPlayer?.computeStats();
+
+          if (!stats) {
+            return { stalls: this._stalls || 0 };
+          }
+          const { skippedAudio, skippedVideo, stallCount, lostPacketCount, nackCount } = stats;
+
+          return { skippedAudio, skippedVideo, stallCount, lostPacketCount, nackCount };
+        },
+        resetMetrics(all = false) {
+          this.uiStats.reset();
+          // Rebaseline the counters reported cumulatively, so the chart shows what
+          // happened since this reset and not since the stream started.
+          this.deltaStats = all ? {} : this.counters();
+          const displayableCount = all ? 0 : this.uiStats.displayableCount;
+
+          for (const [, values] of this.stats) {
+            values.splice(0, Math.max(0, values.length - displayableCount));
+          }
+          this.times.splice(0, Math.max(0, this.times.length - displayableCount));
+          if (all) {
+            this.hasMetrics = false;
+            this._stalls = 0;
+            this._stallsArmed = false;
+            this._prevFrames = undefined;
+            this._arrivals = [];
+          }
+        },
+        download(name, data, type) {
+          const url = URL.createObjectURL(new Blob([data], { type }));
+          const link = document.createElement('a');
+
+          link.setAttribute('href', url);
+          link.setAttribute('download', name);
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+        },
+        downloadStats() {
+          let max = this.times.length;
+          const headers = ['localTime', 'mediaTime'];
+
+          for (const [header, values] of this.stats) {
+            headers.push(header);
+            max = Math.max(max, values.length);
+          }
+          let csv = headers.join(';');
+
+          // Series are filled independently (a metric can start late) but all end on the
+          // latest sample, so they are right-aligned and a late one leaves its first cells empty
+          for (let i = 0; i < max; ++i) {
+            csv += '\n';
+            const { time, mediaTime } = this.times[i - (max - this.times.length)] ?? {};
+
+            csv += (time || '') + ';' + (mediaTime || '') + ';';
+            for (const [, values] of this.stats) {
+              const value = values[i - (max - values.length)];
+
+              csv += (value == null ? '' : parseFloat(value)) + ';';
+            }
+          }
+
+          this.download(`videojs-player-stats-${downloadDate()}.csv`, csv, 'text/csv;charset=utf-8;');
+        },
+
+        // ── Bottom panel: tabs and data messages ──
+        selectBottomTab(tab) {
+          this.activeBottomTab = tab;
+          this.showPanel();
+          if (tab === 'messages') {
+            this.unreadMessages = 0;
+            this.scrollMessagesToBottom();
+          }
+        },
+        resetMessages() {
+          this.messages = [];
+          this.unreadMessages = 0;
+        },
+        scrollMessagesToBottom() {
+          nextTick(() => {
+            const panel = this.$refs.messagesPanel;
+
+            if (panel) {
+              panel.scrollTop = panel.scrollHeight;
+            }
+          });
+        },
+        // Follow the newest messages only at the bottom and not while holding the scrollbar,
+        // so scrolling up to read isn't undone by the next message
+        messagesFollowing() {
+          const panel = this.$refs.messagesPanel;
+
+          if (!panel?.clientHeight) {
+            return true; // hidden tab: opening it shows the newest
+          }
+          return !this._messagesHeld && panel.scrollHeight - panel.scrollTop - panel.clientHeight <= 8;
+        },
+        onMessagesPointerDown() {
+          this._messagesHeld = true;
+          const release = () => {
+            this._messagesHeld = false;
+            removeEventListener('pointerup', release);
+            removeEventListener('pointercancel', release);
+          };
+
+          addEventListener('pointerup', release);
+          addEventListener('pointercancel', release);
+        },
+        pushMessage(track, text) {
+          const following = this.messagesFollowing();
+
+          this._messageId = (this._messageId || 0) + 1;
+          this.messages.push({
+            id: this._messageId,
+            track,
+            receivedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+            // One row per message: newlines would break the fixed-height monospace layout
+            text: String(text).replace(/[\r\n]+/g, ' ')
+          });
+          let removed = 0;
+
+          if (this.messages.length > MAX_MESSAGES) {
+            removed = this.messages.splice(0, this.messages.length - MAX_MESSAGES).length;
+          }
+          if (this.activeBottomTab !== 'messages') {
+            this.unreadMessages += 1;
+          }
+          nextTick(() => {
+            const panel = this.$refs.messagesPanel;
+
+            if (!panel) {
+              return;
+            }
+            if (following) {
+              panel.scrollTop = panel.scrollHeight;
+            } else if (removed) {
+              // The oldest rows went away above: keep the rows being read in place
+              panel.scrollTop -= removed * (panel.lastElementChild?.offsetHeight || 0);
+            }
+          });
+        },
+
+        // ── Timeline toolbar ──
+        resetTimeline() {
+          this.uiTimeline.reset();
+          this.tlFollowing = true;
+        },
+        toggleTimelineFollow() {
+          this.tlFollowing = !this.tlFollowing;
+          this.uiTimeline.following = this.tlFollowing;
+        },
+        setTimelineAxis(axis) {
+          this.tlAxis = axis;
+          this.uiTimeline.axis = axis;
+        },
+        setTimelineWindow(seconds) {
+          this.tlWindow = seconds;
+          this.uiTimeline.windowDuration = seconds;
+        },
+        downloadTimeline() {
+          this.download(`videojs-player-timeline-${downloadDate()}.csv`, this.uiTimeline.toCSV(), 'text/csv;charset=utf-8;');
+        },
+
+        // ── Plugin options builder ──
+        getEnabledProtocols(selectedSource) {
+          const enabled = this.protocolsConfig.filter((p) => p.enabled).map((p) => p.id);
+
+          if (!selectedSource || !enabled.includes(selectedSource)) {
+            return enabled;
+          }
+          const reordered = enabled.filter((id) => id !== selectedSource);
+
+          return [selectedSource, ...reordered];
+        },
+        buildQueryParams() {
+          const query = new URLSearchParams();
+
+          if (this.audioTrack != null) query.set('audio', this.audioTrack);
+          if (this.videoTrack != null) query.set('video', this.videoTrack);
+
+          return query;
+        },
+        buildWrtsRuntimeSettings() {
+          const settings = { reliable: !this.adaptiveFrameSkipping };
+          const bufferLimitLow = Number.parseInt(this.bufferMin, 10);
+          const bufferLimitHigh = Number.parseInt(this.bufferMax, 10);
+
+          if (!Number.isNaN(bufferLimitLow)) settings.bufferLimitLow = bufferLimitLow;
+          // Left undefined, WebRTS computes the maximum on its own (the -auto- preset)
+          if (this.netPreset !== '-auto-' && !Number.isNaN(bufferLimitHigh)) settings.bufferLimitHigh = bufferLimitHigh;
+
+          return settings;
+        },
+        buildPerProtocolSettings() {
+          const settings = {
+            webrtc: { signaling: this.webrtcSignaling },
+            wrts: this.buildWrtsRuntimeSettings()
+          };
+
+          // LLHLS shares the `hls` settings bucket — an explicit HLS override wins, otherwise
+          // fall back to the LLHLS one so the source handler picks it up consistently.
+          const byId = Object.fromEntries(this.protocolsConfig.map((p) => [p.id, p]));
+          const hlsBucket = (byId.hls?.contentProtectionOverride && buildKeySystems(byId.hls.contentProtection))
+            || (byId.llhls?.contentProtectionOverride && buildKeySystems(byId.llhls.contentProtection));
+
+          if (hlsBucket) settings.hls = { ...(settings.hls || {}), keySystems: hlsBucket };
+
+          if (byId.wrts?.contentProtectionOverride) {
+            const ks = buildKeySystems(byId.wrts.contentProtection);
+
+            if (ks) settings.wrts = { ...(settings.wrts || {}), keySystems: ks };
+          }
+          if (byId.dash?.contentProtectionOverride) {
+            const ks = buildKeySystems(byId.dash.contentProtection);
+
+            if (ks) settings.dash = { ...(settings.dash || {}), keySystems: ks };
+          }
+
+          return settings;
+        },
+        buildBaseOptions() {
+          return {
+            bigPlayButton: true,
+            responsive: true,
+            muted: true,
+            html5: {
+              bigPlayButton: true,
+              nativeControlsForTouch: false,
+              vhs: { overrideNative: true },
+              nativeAudioTracks: false,
+              nativeVideoTracks: false,
+              // Force Video.js emulated text tracks. Native TextTracks (Safari/macOS)
+              // expose addEventListener but not videojs's .on(), and their cuechange
+              // only fires when not disabled — emulated tracks behave consistently.
+              nativeTextTracks: false
+            }
+          };
+        },
+        buildCeeblueOptions(selectedSource) {
+          const options = {
+            autoFallback: this.auto,
+            // 0 retries forever, as the settings say
+            maxRetries: Number.parseInt(this.retryCount, 10) || 0,
+            sourceButton: !!this.sourceButton,
+            enableQualityOptions: !!this.videobutton,
+            keySystems: buildKeySystems(this.globalContentProtection)
+          };
+
+          if (this.isUrlSource) {
+            return { ...options, sources: [this.buildURLSource(this.detectedProtocol || selectedSource)] };
+          }
+          return {
+            ...options,
+            endPoint: new NetAddress(this.host.trim() || location.host, 443).toString(),
+            streamName: this.streamName.trim(),
+            accessToken: this.accessToken.trim() || void 0,
+            protocols: this.getEnabledProtocols(selectedSource),
+            query: this.buildQueryParams(),
+            settings: this.buildPerProtocolSettings()
+          };
+        },
+        // The URL source, with the token, the tracks and the settings of its protocol
+        buildURLSource(type) {
+          const url = new URL(this.streamName.trim());
+          const query = this.buildQueryParams();
+
+          if (this.accessToken.trim()) query.set('id', this.accessToken.trim());
+          for (const [name, value] of query) {
+            if (!url.searchParams.has(name)) url.searchParams.set(name, value);
+          }
+
+          // The URL's scheme picks the WebRTC signaling, LL-HLS shares the HLS settings
+          const settings = { ...this.buildPerProtocolSettings()[type === 'llhls' ? 'hls' : type] };
+
+          delete settings.signaling;
+          return { url: url.toString(), type, ...settings };
+        },
+
+        // ── Current source helpers ──
+        getCurrentWrtsSource() {
+          if (!player) return null;
+          const tech = player.tech_ || (typeof player.tech === 'function' ? player.tech(true) : null);
+
+          return tech?.wrts || null;
+        },
+        getCurrentWebRTCSource() {
+          if (!player) return null;
+          const tech = player.tech_ || (typeof player.tech === 'function' ? player.tech(true) : null);
+
+          return tech?.webrtc || null;
+        },
+        getCurrentProtocol() {
+          if (!player || !player.usingPlugin('ceeblue')) return '';
+
+          return player.ceeblue().currentSource?.sourceType || '';
+        },
+        // Each WRTS source creates its own wrts-client Player: hook the timeline and the page
+        // settings into it once, as soon as it shows up.
+        bindWrtsPlayer() {
+          const wrtsPlayer = this.getCurrentWrtsSource()?.wrtsPlayer;
+
+          if (!wrtsPlayer || wrtsPlayer === this._boundWrtsPlayer) {
+            return;
+          }
+          this._boundWrtsPlayer = wrtsPlayer;
+          this._audioEnd = this._videoEnd = undefined;
+          this.resetTimeline();
+
+          // Subscribe rather than assign: the plugin handles onData for the text tracks, and reading
+          // an `onXxx` back returns the emitter's dispatcher, not the previous handler.
+          wrtsPlayer.on('video', (track, sample) => {
+            this._videoEnd = sample.time + sample.duration;
+            this.uiTimeline.pushVideo(track, sample);
+          });
+          wrtsPlayer.on('audio', (track, sample) => {
+            this._audioEnd = sample.time + sample.duration;
+            this.uiTimeline.pushAudio(track, sample);
+          });
+          wrtsPlayer.on('data', (track, time, duration, data) => {
+            this.uiTimeline.pushData(track, { time, duration, data });
+          });
+
+          this.applyWrtsBuffer();
+          this.applyRateOverride();
+        },
+
+        // ── DRM status ──
+        getSupportedCDMNames() {
+          const supportedCDMs = this.supportedCDMs;
+
+          if (!supportedCDMs) return [];
+
+          const labels = { fairplay: 'FairPlay', playready: 'PlayReady', widevine: 'Widevine' };
+
+          return Object.entries(labels)
+            .filter(([key]) => !!supportedCDMs[key])
+            .map(([, label]) => label);
+        },
+        shouldShowDRMStatus() {
+          return this.currentSourceEncrypted;
+        },
+        drmStatusLabel() {
+          if (this.activeCDM) return this.activeCDM;
+          const names = this.getSupportedCDMNames();
+
+          if (!names.length) return 'Encrypted stream';
+          return 'Available: ' + names.join(' · ');
+        },
+        getConfiguredDRMSystems(source) {
+          if (!source?.keySystems) return [];
+          const labels = {
+            'com.apple.fps': 'FairPlay',
+            'com.apple.fps.1_0': 'FairPlay',
+            'com.microsoft.playready': 'PlayReady',
+            'com.widevine.alpha': 'Widevine'
+          };
+
+          return Object.keys(source.keySystems).map(key => labels[key]).filter(Boolean);
+        },
+        getCDMLabelFromEvent(event) {
+          const labels = {
+            'com.apple.fps': 'FairPlay',
+            'com.apple.fps.1_0': 'FairPlay',
+            'com.microsoft.playready': 'PlayReady',
+            'com.widevine.alpha': 'Widevine'
+          };
+          const keySystem =
+            event?.keySystem ||
+            event?.keySystemAccess?.keySystem ||
+            event?.mediaKeySystemAccess?.keySystem ||
+            event?.target?.keySystem;
+
+          return labels[keySystem] || '';
+        },
+        bindTechEvents() {
+          const tech = player?.tech?.(true) || player?.tech_ || null;
+          const techElement = tech?.el?.() || tech?.el_ || null;
+
+          if (!techElement || this.boundTechElement === techElement) return;
+          this.boundTechElement = techElement;
+
+          if (tech?.on) {
+            tech.on('licenserequestattempted', (event) => {
+              const cdm = this.getCDMLabelFromEvent(event);
+
+              if (cdm) this.activeCDM = cdm;
+            });
+            tech.on('keystatuschange', (event) => {
+              const cdm = this.getCDMLabelFromEvent(event);
+
+              if (cdm) this.activeCDM = cdm;
+            });
+          }
+
+          if (techElement?.addEventListener) {
+            techElement.addEventListener('encrypted', () => {
+              this.currentSourceEncrypted = true;
+              if (!this.activeCDM) {
+                const configured = this.getConfiguredDRMSystems({ keySystems: this.currentSourceKeySystems });
+
+                if (configured.length === 1) [this.activeCDM] = configured;
               }
             });
-            // Listen to timed metadatas
-            player.player.textTracks().on('addtrack', (e) => {
-              console.log('New text track', e);
+          }
+        },
+
+        // ── Protocol reordering ──
+        moveProtocol(proto, delta) {
+          const list = this.protocolsConfig;
+          const idx = list.indexOf(proto);
+          const next = idx + delta;
+
+          if (idx < 0 || next < 0 || next >= list.length) return;
+          [list[idx], list[next]] = [list[next], list[idx]];
+          this.updateURL();
+        },
+        canMoveUp(proto) { return this.protocolsConfig.indexOf(proto) > 0; },
+        canMoveDown(proto) { return this.protocolsConfig.indexOf(proto) < this.protocolsConfig.length - 1; },
+
+        // ── Active-state helpers ──
+        isProtocolActive(proto) {
+          return this.currentProtocol === proto.id;
+        },
+        // WebRTS controls show for a WebRTS playback, or before one may start
+        isWrtsRelevant() {
+          if (!this.isStopped()) {
+            return this.source === 'wrts';
+          }
+          if (this.isUrlSource) {
+            return this.protocolChoice === 'wrts';
+          }
+          const wrts = this.protocolsConfig.find((p) => p.id === 'wrts');
+
+          return !!wrts?.enabled && (!this.selectedSource || this.selectedSource === 'wrts');
+        },
+
+        // ── Playback state ──
+        syncPlaybackState(nextState) {
+          this.playState = nextState;
+          this.source = nextState === PlayState.STOPPED ? '' : this.getCurrentProtocol();
+
+          if (nextState === PlayState.STOPPED) {
+            this.currentSourceEncrypted = false;
+            this.currentSourceKeySystems = null;
+            this.activeCDM = '';
+            this.boundTechElement = null;
+            this.behindLive = false;
+            if (this.activeBottomTab === 'timeline' && !this.isWrtsRelevant()) {
+              this.activeBottomTab = 'graph';
+            }
+          }
+        },
+        bindPlayerEvents() {
+          this.bindTechEvents();
+
+          // Stalls of the VHS protocols: a wait once playback has started
+          player.on('playing', () => {
+            this._stallsArmed = true;
+          });
+          player.on('waiting', () => {
+            if (this._stallsArmed) {
+              this._stalls = (this._stalls || 0) + 1;
+            }
+          });
+
+          player.on('sourcechanged', (event) => {
+            const source = event.details.source;
+
+            console.log('sourcechanged', source);
+
+            if (typeof player.eme === 'object' && !this.supportedCDMs) {
+              player.eme.detectSupportedCDMs()
+                .then(supportedCDMs => {
+                  console.log('supportedCDMs:', supportedCDMs);
+                  this.supportedCDMs = supportedCDMs;
+                });
+            }
+
+            this.currentSourceEncrypted = false;
+            this.currentSourceKeySystems = source?.keySystems || null;
+            this.activeCDM = '';
+            this.boundTechElement = null;
+            setTimeout(() => {
+              this.bindTechEvents();
+              this.bindWrtsPlayer();
+            }, 0);
+
+            if (source) {
+              this.resetMessages();
+              this.resetMetrics(true);
+              this.source = source.sourceType || this.getCurrentProtocol();
+            } else {
+              // stop() keeps the plugin's currentSource, don't read it back
+              this.syncPlaybackState(PlayState.STOPPED);
+            }
+            if (this.activeBottomTab === 'timeline' && !this.isWrtsRelevant()) {
+              this.activeBottomTab = 'graph';
+            }
+          });
+
+          player.on('loadstart', () => {
+            this.syncPlaybackState(PlayState.STARTING);
+            setTimeout(() => this.bindTechEvents(), 0);
+          });
+
+          player.on('loadedmetadata', () => {
+            this.syncPlaybackState(PlayState.PLAYING);
+            this.applyRateOverride();
+          });
+
+          if (!textTracksBound) {
+            // Use addEventListener rather than videojs's .on(): native TextTrack /
+            // TextTrackList objects (Safari/macOS) don't have .on(), while videojs's
+            // emulated ones alias addEventListener to on() — so this works for both.
+            player.textTracks().addEventListener('addtrack', (e) => {
               const track = e.track;
-              track.on('cuechange', () => {
-                const cue = track.activeCues[0];
-                if (!cue)
-                  return;
-                // If the message has more than 3 rows, remove the first one
-                if (this.dataMessages.split(/\r\n|\r|\n/).length > 3) {
-                  this.dataMessages = this.dataMessages.substring(this.dataMessages.indexOf('\n') + 1);
-                }
-                this.dataMessages += "[" + cue.startTime.toFixed(3) + "] " + cue.text + '\n';
+
+              if (!track || typeof track.addEventListener !== 'function') {
+                return;
+              }
+
+              track.addEventListener('cuechange', () => {
+                const cue = track.activeCues && track.activeCues[0];
+
+                if (!cue) return;
+                this.pushMessage(track.label || cue.startTime.toFixed(3), cue.text);
               });
             });
+            textTracksBound = true;
           }
-          player.start(selectedSource);
+        },
+        startPlayback(selectedSource) {
+          console.log('StartPlayback', { selectedSource, currentSource: this.source });
+          const nextSource = selectedSource || this.selectedSource || void 0;
+
+          // A URL whose protocol can't be told waits for a pick
+          if (this.isUrlSource && !this.detectedProtocol && !nextSource) return;
+          if (nextSource) this.selectedSource = nextSource;
+
+          // The share URL captures whatever the user just clicked Play with — host, stream,
+          // token, and all other settings the URL knows how to round-trip.
+          this.updateURL();
+          // Make room for the graph on phones
+          if (isSmallScreen()) {
+            this.controlsHidden = true;
+          }
+
+          this.syncPlaybackState(PlayState.STARTING);
+
+          const ceeblueOptions = this.buildCeeblueOptions(nextSource);
+
+          if (player.usingPlugin('ceeblue')) {
+            player.ceeblue().replaceOptions(ceeblueOptions);
+          } else {
+            player.ceeblue(ceeblueOptions);
+          }
         },
         stopPlayback() {
           console.log('StopPlayback');
-          player.stop();
-          player = null;
-          this.dataMessages = '';
-          this.source = '';
-          this.quality = '';
-          this.playState = PlayState.STOPPED;
-        },
-        changeSource(e) {
-          if (this.source == e.target.text)
-            return;
-          if (!player) {
-            this.startPlayback(e.target.text);
-          } else {
-            player.source = e.target.text;
-          }
+          if (player && player.usingPlugin('ceeblue')) player.ceeblue().stop();
         },
         play() {
-          if(this.playState === PlayState.STOPPED) {
+          if (this.playState === PlayState.STOPPED) {
             this.startPlayback();
           } else {
             this.stopPlayback();
           }
         },
+        onProtocolSelect() {
+          // Persist the choice in the share URL, then act on it.
+          this.updateURL();
 
+          // While stopped the selection is just the preferred start protocol (it is
+          // moved to the front in getEnabledProtocols). While playing, mirror the
+          // in-player source menu: force the chosen protocol, or re-enable auto
+          // fallback for "Auto".
+          if (this.isStopped() || !player || !player.usingPlugin('ceeblue')) {
+            return;
+          }
+          if (this.selectedSource) {
+            player.ceeblue().setSource({ protocol: this.selectedSource });
+          } else {
+            player.ceeblue().setAutoFallback(true);
+          }
+        },
+        // WebRTS goes beyond its buffer target, an HTTP live stream beyond the Video.js live tracker edge
+        refreshLiveState() {
+          const wrtsPlayer = this.getCurrentWrtsSource()?.wrtsPlayer;
+
+          if (wrtsPlayer) {
+            this.behindLive = !!wrtsPlayer.running && wrtsPlayer.bufferAmount > wrtsPlayer.bufferLimitMiddle;
+            return;
+          }
+          const liveTracker = player?.liveTracker;
+
+          this.behindLive = this.isPlaying() && !!liveTracker?.isLive() && liveTracker.behindLiveEdge();
+        },
+        goLive() {
+          const wrtsPlayer = this.getCurrentWrtsSource()?.wrtsPlayer;
+
+          if (wrtsPlayer) {
+            if (wrtsPlayer.running) wrtsPlayer.goLive();
+          } else {
+            player?.liveTracker?.seekToLiveEdge();
+          }
+        },
+        onRateOverride() {
+          this.applyRateOverride();
+          this.updateURL();
+        },
+        applyRateOverride() {
+          if (!this.showRateOverride) {
+            return;
+          }
+          const rate = this.rateOverride === 'auto' ? null : Number(this.rateOverride.slice(1));
+
+          if (rate != null && typeof player?.playbackRate === 'function') {
+            player.playbackRate(rate);
+          }
+
+          // WRTS drives its own rate: its default onBufferChange calls adjustPlaybackRate to
+          // track the live edge. Replace that hook to honor the override (a fixed rate) or
+          // restore adaptive rate for 'auto'.
+          const wrtsPlayer = this.getCurrentWrtsSource()?.wrtsPlayer;
+
+          if (!wrtsPlayer) {
+            return;
+          }
+          wrtsPlayer.onBufferChange = rate == null
+            ? () => wrtsPlayer.adjustPlaybackRate()
+            : () => {
+                if (typeof player?.playbackRate === 'function' && player.playbackRate() !== rate) {
+                  player.playbackRate(rate);
+                }
+              };
+        },
+
+        // ── WebRTS ──
+        onReliable() {
+          const wrtsSource = this.getCurrentWrtsSource();
+
+          if (wrtsSource) {
+            wrtsSource.reliable = !this.adaptiveFrameSkipping;
+          }
+          this.updateURL();
+        },
+        setBuffer(min, max, presetChanged = false) {
+          const hasMin = min !== '' && min != null && Number.isFinite(Number(min));
+          const hasMax = max !== '' && max != null && Number.isFinite(Number(max));
+          const automatic = this.netPreset === '-auto-';
+          let preset = this.netPresets.get(this.netPreset);
+
+          if (automatic) {
+            if (hasMin) {
+              this.bufferMin = Number(min);
+            }
+          } else if (hasMin || hasMax) {
+            // manual mode
+            this.netPreset = '-manual-';
+            preset = this.netPresets.get(this.netPreset);
+            const minValue = hasMin ? Number(min) : Number(max);
+            const maxValue = hasMax ? Number(max) : Number(min);
+
+            this.bufferMin = Math.min(minValue, maxValue);
+            this.bufferMax = Math.max(minValue, maxValue);
+          } else {
+            // preset mode
+            if (preset[1] != null) {
+              this.bufferMin = preset[1];
+            }
+            if (preset[2] != null) {
+              this.bufferMax = preset[2];
+            }
+          }
+
+          this.applyWrtsBuffer(presetChanged);
+
+          // Display user description
+          this.netDescription = preset[0];
+          if (!automatic && this.bufferMax !== '') {
+            this.netDescription += '<br><strong>Expected buffering ≈ ' + (this.bufferMin + (this.bufferMax - this.bufferMin) / 2) + 'ms</strong>';
+          }
+          this.updateURL();
+        },
+        // Applies the buffer limits to the running WebRTS player, the plugin settings carry them on start
+        applyWrtsBuffer(presetChanged = false) {
+          const wrtsSource = this.getCurrentWrtsSource();
+
+          if (!wrtsSource) {
+            if (this.netPreset === '-auto-') {
+              this.bufferMax = ''; // learned once playing
+            }
+            return;
+          }
+          if (this.netPreset === '-auto-') {
+            wrtsSource.bufferLimitHigh = undefined; // computed by WRTS
+          } else if (presetChanged && this.netPreset === '-manual-') {
+            // Freezes the learned maximum, leaving the automatic mode
+            wrtsSource.bufferLimitHigh = wrtsSource.bufferLimitHigh;
+          } else {
+            wrtsSource.bufferLimitHigh = Number(this.bufferMax);
+          }
+          wrtsSource.bufferLimitLow = Number(this.bufferMin);
+          this.bufferMax = wrtsSource.bufferLimitHigh;
+        },
+
+        // ── Play button presentation ──
         playButtonCaption() {
-          if (this.isStopped())
-            return 'Play';
-          if (this.isStarting())
-            return 'Starting... ';
-          if (this.isPlaying())
-            return 'Stop';
+          if (this.isStopped()) return 'Play';
+          if (this.isStarting()) return 'Starting…';
+          return 'Stop';
         },
-        isPlaying() {
-          return this.playState === PlayState.PLAYING;
+        playButtonIcon() {
+          if (this.isStopped()) return 'fa-play';
+          if (this.isStarting()) return 'fa-circle-notch';
+          return 'fa-stop';
         },
-        isStarting() {
-          return this.playState === PlayState.STARTING;
-        },
-        isStopped() {
-          return this.playState === PlayState.STOPPED;
-        }
-      },
-    }).mount('#main');
-  </script>
-</body>
+        isPlaying() { return this.playState === PlayState.PLAYING; },
+        isStarting() { return this.playState === PlayState.STARTING; },
+        isStopped() { return this.playState === PlayState.STOPPED; }
+      }
+    });
 
+    app.mount('#main');
+    </script>
+  </body>
 </html>

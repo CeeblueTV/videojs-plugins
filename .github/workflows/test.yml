@@ -1,0 +1,45 @@
+name: Test
+
+on:
+  push:
+    branches: [ main, dev ]
+  pull_request:
+    branches: [ main, dev ]
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }} - ${{ matrix.browser }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # Report every browser even when one fails
+      fail-fast: false
+      matrix:
+        # No Safari: vitest's webdriverio provider needs WebDriver BiDi, which safaridriver lacks
+        include:
+          - os: ubuntu-latest
+            browser: chrome
+          - os: ubuntu-latest
+            browser: firefox
+          - os: windows-latest
+            browser: chrome
+          - os: windows-latest
+            browser: edge
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # vitest directly rather than `npm run test:<browser>`: its inline env syntax fails in cmd.exe on Windows
+      - name: Run tests
+        run: npx vitest run --project browser
+        env:
+          TEST_BROWSER: ${{ matrix.browser }}
+          TEST_HEADLESS: true

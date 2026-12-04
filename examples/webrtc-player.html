@@ -1,40 +1,60 @@
 <!doctype html>
+<!--
+  WebRTC playback with a plain <source> tag, the ceeblue plugin only registers its source handler.
+
+  Query parameters:
+  - host=<host[:port]>&stream=<name>   the stream to play
+  - token=<token>                      access token (alias: accesstoken)
+  - iceservers=<JSON>                  custom TURN servers, e.g. [{"urls":"turn:turn.example.com:3478","username":"u","credential":"p"}]
+-->
 <html lang="en">
-<head>
-  <title>WebRTC Playback demo</title>
-  <link href="https://vjs.zencdn.net/8.20.0/video-js.css" rel="stylesheet">
-  <link href="../dist/videojs-plugins.css" rel="stylesheet">
-</head>
-<body>
-  <script src="https://cdn.jsdelivr.net/npm/webrtc-adapter/out/adapter.js"></script>
-  <script src="https://vjs.zencdn.net/8.20.0/video.min.js"></script>
-  <script src="../dist/videojs-plugins.js"></script>
-  <div id="video_container">
-    <video id=video-player width=960 height=540 class="video-js vjs-default-skin" controls autoplay muted>
-      <!-- The following src is a sample URL that will be replaced with "host" and "stream" query parameters -->
-      <source src="wss://host/streamName">
-    </video>
-  </div>
-  <script>
+  <head>
+    <title>WebRTC Playback demo</title>
+    <link href="https://cdn.jsdelivr.net/npm/video.js@8.22.0/dist/video-js.min.css" rel="stylesheet">
+    <link href="../dist/videojs-plugins.css" rel="stylesheet">
+  </head>
+  <body>
+    <script src="https://cdn.jsdelivr.net/npm/webrtc-adapter/out/adapter.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/video.js@8.22.0/dist/video.min.js"></script>
+    <script src="../dist/videojs-plugins.js"></script>
+    <div id="video_container">
+      <video id=video-player width=960 height=540 class="video-js vjs-default-skin" controls autoplay muted>
+        <!--
+          The following src is a sample URL that will be replaced with "host" and "stream" query parameters
+          You can also simply set the source URL directly in the HTML if you don't want to use query parameters
+        -->
+        <source src="wss://host/webrtc/streamName">
+      </video>
+    </div>
+    <script>
     // Replace the source url with host and stream name from query string
     const url = new URL(window.location.href);
     const host = url.searchParams.get("host");
     const stream = url.searchParams.get("stream");
     const accessToken = url.searchParams.get("accesstoken") || url.searchParams.get("token");
+    const iceServers = url.searchParams.get("iceservers");
+    const sourceElement = document.getElementById("video-player").getElementsByTagName("source")[0];
+
     if (host && stream) {
-      const source = "wss://" + host + "/" + stream;
+      let source = "wss://" + host + "/webrtc/" + stream;
 
       if (accessToken) {
-        source += "?id=" + accessToken;
+        source += "?id=" + encodeURIComponent(accessToken);
       }
-      document.getElementById("video-player").getElementsByTagName("source")[0].src = source;
+      sourceElement.src = source;
     } else {
       throw new Error("host and stream parameters are required");
     }
 
+    // Same as writing iceservers='[...]' on the <source> tag
+    if (iceServers) {
+      sourceElement.setAttribute("iceservers", iceServers);
+    }
+
     // Initialize the video player
     const player = videojs("video-player");
+
     player.qualityButton();
-  </script>
-</body>
+    </script>
+  </body>
 </html>

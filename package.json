@@ -2,6 +2,7 @@
   "name": "@ceeblue/videojs-plugins",
   "version": "1.2.0",
   "description": "Videojs set of plugins for playing streams from the Ceeblue cloud. Supports WebRTC and WHEP, video quality switching, protocol fallbacks, and more.",
+  "browserslist": "chrome >= 63",
   "keywords": [
     "webrtc",
     "whip",
@@ -16,108 +17,106 @@
     "videojs",
     "videojs-plugin"
   ],
-  "homepage": "https://github.com/ceebluetv/videojs-plugins#readme",
+  "homepage": "https://github.com/CeeblueTV/videojs-plugins#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ceebluetv/videojs-plugins.git"
+    "url": "git+https://github.com/CeeblueTV/videojs-plugins.git"
   },
   "bugs": {
-    "url": "https://github.com/ceebluetv/videojs-plugins/issues"
+    "url": "https://github.com/CeeblueTV/videojs-plugins/issues"
   },
-  "main": "dist/videojs-plugins.cjs.js",
+  "main": "dist/videojs-plugins.es.js",
   "module": "dist/videojs-plugins.es.js",
-  "browser": "dist/videojs-plugins.js",
-  "generator-videojs-plugin": {
-    "version": "8.0.0"
+  "exports": {
+    ".": "./dist/videojs-plugins.es.js",
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
   },
+  "unpkg": "dist/videojs-plugins.min.js",
+  "jsdelivr": "dist/videojs-plugins.min.js",
   "scripts": {
-    "build": "npm-run-all -s clean -p build:*",
-    "build-prod": "cross-env-shell NO_TEST_BUNDLE=1 'npm run build'",
-    "build-test": "cross-env-shell TEST_BUNDLE_ONLY=1 'npm run build'",
-    "build:css": "postcss -o dist/videojs-plugins.css --config scripts/postcss.config.js src/plugin.scss",
-    "build:js": "rollup -c scripts/rollup.config.js",
-    "clean": "shx rm -rf ./dist ./test/dist ./cjs ./es && shx mkdir -p ./dist ./test/dist ./cjs ./es",
-    "docs": "npm-run-all docs:*",
-    "docs:api": "jsdoc src -r -d docs/api",
-    "docs:toc": "doctoc --notitle README.md",
-    "lint": "npx eslint src/*/**.js scripts/*.js",
-    "server": "karma start scripts/karma.conf.js --singleRun=false --auto-watch",
-    "start": "npm-run-all -p server watch",
-    "test": "npm-run-all lint build-test && karma start scripts/karma.conf.js",
-    "prepare": "is-ci || husky install",
-    "prepublishOnly": "npm-run-all build-prod",
-    "posttest": "shx cat test/dist/coverage/text.txt",
-    "update-changelog": "conventional-changelog -p videojs -i CHANGELOG.md -s",
-    "version": "is-prerelease || npm run update-changelog && git add CHANGELOG.md",
-    "watch": "npm-run-all -p watch:*",
-    "watch:css": "npm run build:css -- -w",
-    "watch:js": "npm run build:js -- -w"
+    "build": "npm run clean && NO_TEST_BUNDLE=1 npm run build:js && npm run build:css",
+    "build-prod": "npm run build",
+    "build-test": "npm run clean && TEST_BUNDLE_ONLY=1 npm run build:js",
+    "build:css": "postcss -o dist/videojs-plugins.css src/plugin.scss",
+    "build:js": "rollup -c rollup.config.ts",
+    "clean": "rm -rf ./dist ./test/dist ./cjs ./es && mkdir -p ./dist ./test/dist",
+    "lint": "eslint .",
+    "typecheck": "tsc -p .",
+    "test": "vitest run --project ci",
+    "test:browser": "vitest run --project browser",
+    "test:chrome": "TEST_BROWSER=chrome vitest run --project browser",
+    "test:firefox": "TEST_BROWSER=firefox vitest run --project browser",
+    "test:edge": "TEST_BROWSER=edge vitest run --project browser",
+    "test:safari": "TEST_BROWSER=safari vitest run --project browser",
+    "test:open": "TEST_HEADLESS=false vitest --project browser -w",
+    "test:coverage": "vitest run --project ci --coverage",
+    "prepare": "is-ci || simple-git-hooks",
+    "prepublishOnly": "npm run build-prod",
+    "watch": "vite build --watch",
+    "watch:css": "npm run build:css -- -w"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "npx lint-staged",
+    "pre-push": "npm run build",
+    "commit-msg": "npx --no -- commitlint --edit $1"
   },
   "author": "Ceeblue B.V.",
   "license": "AGPL-3.0-or-later",
-  "vjsstandard": {
-    "ignore": [
-      "es",
-      "cjs",
-      "dist",
-      "docs",
-      "test/dist"
-    ]
-  },
   "files": [
-    "cjs/",
-    "dist/",
-    "docs/",
-    "es/"
+    "dist/"
   ],
-  "husky": {
-    "hooks": {
-      "pre-commit": "lint-staged"
-    }
-  },
-  "lint-staged": {
-    "*.js": "vjsstandard --fix",
-    "README.md": "doctoc --notitle"
-  },
   "dependencies": {
-    "@ceeblue/webrtc-client": "^4.0.1",
-    "eslint": "^8.55.0",
-    "eslint-config-videojs": "^6.1.0",
-    "eslint-plugin-jsdoc": "^46.9.0",
-    "global": "^4.4.0",
-    "video.js": "^8.20.0"
+    "@ceeblue/webrtc-client": "^6.0.0",
+    "@ceeblue/wrts-client": "^2.1.0",
+    "video.js": "^8.22.0"
   },
   "devDependencies": {
-    "@commitlint/cli": "^19.5.0",
-    "@commitlint/config-conventional": "^19.5.0",
-    "@rollup/plugin-replace": "^5.0.5",
+    "@babel/preset-env": "^7.26.9",
+    "@babel/preset-typescript": "^7.27.0",
+    "@commitlint/cli": "^19.8.0",
+    "@commitlint/config-conventional": "^19.8.0",
+    "@html-eslint/eslint-plugin": "^0.39.0",
+    "@html-eslint/parser": "^0.39.0",
+    "@rollup/plugin-babel": "^6.0.4",
+    "@rollup/plugin-commonjs": "^28.0.3",
+    "@rollup/plugin-json": "^6.1.0",
+    "@rollup/plugin-multi-entry": "^6.0.1",
+    "@rollup/plugin-node-resolve": "^16.0.1",
+    "@rollup/plugin-replace": "^6.0.2",
+    "@rollup/plugin-terser": "^1.0.0",
     "@semantic-release/exec": "^6.0.3",
     "@semantic-release/git": "^10.0.1",
-    "@videojs/generator-helpers": "^3.2.0",
-    "commitizen": "^4.3.0",
-    "cz-conventional-changelog": "^3.3.0",
-    "husky": "~8.0.3",
+    "@semantic-release/github": "^11.0.6",
+    "@typescript-eslint/eslint-plugin": "^8.31.0",
+    "@typescript-eslint/parser": "^8.31.0",
+    "@vitest/browser-webdriverio": "^5.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^9.25.1",
+    "eslint-plugin-jsdoc": "^50.6.10",
+    "eslint-plugin-markdown": "^5.1.0",
+    "globals": "^16.0.0",
     "is-ci": "~3.0.0",
-    "jsdoc": "^4.0.2",
-    "karma": "^6.4.4",
-    "lint-staged": "~15.2.0",
-    "postcss": "^8.4.47",
+    "jsdom": "^26.1.0",
+    "lint-staged": "~15.5.2",
+    "postcss": "^8.5.3",
     "postcss-cli": "^8.3.1",
-    "rollup": "^2.26.11",
-    "semantic-release": "~24.1.2",
-    "sinon": "^11.1.1",
-    "videojs-generate-karma-config": "~8.1.0",
-    "videojs-generate-postcss-config": "~3.0.1",
-    "videojs-generate-rollup-config": "^7.0.2",
-    "videojs-generator-verify": "^4.0.1",
-    "videojs-standard": "^9.1.0"
-  },
-  "commitlint": {
-    "extends": [
-      "@commitlint/config-conventional"
-    ]
+    "rollup": "^4.40.0",
+    "rollup-plugin-external-globals": "^0.13.0",
+    "rollup-plugin-istanbul": "^5.0.0",
+    "semantic-release": "^25.0.1",
+    "simple-git-hooks": "^2.13.1",
+    "tslib": "^2.8.1",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "webdriverio": "^10.2.0"
   },
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "overrides": {
+    "dompurify": "^3.4.1",
+    "readdir-glob": "^4.0.0"
+  },
+  "type": "module"
 }
