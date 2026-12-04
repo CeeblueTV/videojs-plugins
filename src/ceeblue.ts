@@ -301,7 +301,6 @@ export class CeeblueVideoJSPlugin extends Plugin {
     // reset VideoJS state.
     this._player.pause();
     this._player.reset();
-    // @ts-expect-error - null clears the error, the Video.js types don't allow it
     this._player.error(null);
     this._handleSourceChanged();
   }
