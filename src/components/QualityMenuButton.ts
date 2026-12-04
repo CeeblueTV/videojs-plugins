@@ -101,8 +101,9 @@ export class QualityMenuButton extends MenuButton {
       const isCurrentQuality = i === this.options_.qualities.selectedIndex;
 
       const trackItem = this._createMenuItem({
-        label: this._getQualityLabel(quality) + (isAuto && isCurrentQuality ? ' ✓' : ''),
+        label: this._getQualityLabel(quality),
         value: quality.id,
+        playing: isAuto && isCurrentQuality,
         // Note: with VHS quality.enable can be false even if it is the selected quality
         selected: !isAuto && quality.enabled,
         quality: quality

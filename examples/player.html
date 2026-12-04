@@ -55,101 +55,10 @@
       .hdr .vjs-logo { height: 20px; opacity: .8; }
       html[data-theme="dark"] .hdr .vjs-logo { filter: invert(1) brightness(1.1); }
 
-      /* ── Video.js player, with a Ceeblue-branded skin ── */
+      /* ── Video.js player, skinned by the plugin's vjs-theme-ceeblue class ── */
       .player .video-js {
         width: 100% !important;
         height: 100% !important;
-      }
-      .video-js .vjs-control-bar {
-        background-color: rgba(120, 181, 191, 0.85);
-        color: #ffffff;
-      }
-      .video-js .vjs-button > .vjs-icon-placeholder:before,
-      .video-js .vjs-time-control,
-      .video-js .vjs-control {
-        color: #ffffff;
-      }
-      .video-js .vjs-button:hover > .vjs-icon-placeholder:before,
-      .video-js .vjs-button:focus > .vjs-icon-placeholder:before {
-        color: #ffffff;
-        text-shadow: 0 0 8px rgba(255, 255, 255, 0.75);
-      }
-      .video-js .vjs-play-progress,
-      .video-js .vjs-play-progress:before { background-color: #78b5bf; color: #78b5bf; }
-      .video-js .vjs-load-progress { background: rgba(255, 255, 255, 0.35); }
-      .video-js .vjs-load-progress div { background: rgba(255, 255, 255, 0.55); }
-      .video-js .vjs-slider { background-color: rgba(255, 255, 255, 0.25); }
-      .video-js .vjs-volume-level { background-color: #ffffff; }
-      .video-js .vjs-big-play-button {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        width: 84px;
-        height: 84px;
-        margin: 0;
-        padding: 0;
-        border: none;
-        border-radius: 50%;
-        background: rgba(120, 181, 191, 0.78);
-        box-shadow:
-          0 0 0 2px rgba(255, 255, 255, 0.9),
-          0 12px 36px rgba(0, 0, 0, 0.4),
-          inset 0 0 0 1px rgba(255, 255, 255, 0.18);
-        color: #ffffff;
-        font-size: 38px;
-        line-height: 84px;
-        text-align: center;
-        cursor: pointer;
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
-        transform: translate(-50%, -50%) scale(1);
-        transition:
-          transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
-          background 200ms ease,
-          box-shadow 200ms ease;
-      }
-      .video-js .vjs-big-play-button .vjs-icon-placeholder {
-        display: block;
-        width: 100%;
-        height: 100%;
-      }
-      .video-js .vjs-big-play-button .vjs-icon-placeholder:before {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        line-height: 84px;
-        text-align: center;
-        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-        padding-left: 4px; /* optical centering for the triangle */
-      }
-      .video-js:hover .vjs-big-play-button,
-      .video-js .vjs-big-play-button:focus {
-        background: rgba(120, 181, 191, 0.96);
-        box-shadow:
-          0 0 0 2px rgba(255, 255, 255, 1),
-          0 16px 48px rgba(120, 181, 191, 0.55),
-          0 0 28px rgba(120, 181, 191, 0.5),
-          inset 0 0 0 1px rgba(255, 255, 255, 0.3);
-        transform: translate(-50%, -50%) scale(1.06);
-        outline: none;
-      }
-      .video-js .vjs-big-play-button:active {
-        transform: translate(-50%, -50%) scale(0.96);
-        transition-duration: 100ms;
-      }
-      .video-js .vjs-menu-content,
-      .video-js .vjs-menu-button-popup .vjs-menu .vjs-menu-content {
-        background-color: rgba(120, 181, 191, 0.95);
-        color: #ffffff;
-      }
-      .video-js .vjs-menu li { color: #ffffff; }
-      .video-js .vjs-menu li.vjs-selected,
-      .video-js .vjs-menu li.vjs-selected:hover,
-      .video-js .vjs-menu li.vjs-selected:focus { background-color: #ffffff; color: #78b5bf; }
-      .video-js .vjs-menu li:not(.vjs-selected):hover,
-      .video-js .vjs-menu li:not(.vjs-selected):focus {
-        background-color: rgba(255, 255, 255, 0.2); color: #ffffff;
       }
       /* Fix for controlbar not showing on fullscreen (https://github.com/videojs/video.js/issues/8612) */
       .video-js.vjs-fullscreen .vjs-tech {
@@ -372,7 +281,7 @@
         <div class="stage-main">
           <!-- Video.js owns the controls: this is what embedding the plugin looks like -->
           <div class="player">
-            <video ref="videoPlayer" class="video-js vjs-default-skin" playsinline controls autoplay></video>
+            <video ref="videoPlayer" class="video-js vjs-theme-ceeblue" playsinline controls autoplay></video>
           </div>
 
           <div class="settings-panel" :class="{ collapsed: controlsHidden }">

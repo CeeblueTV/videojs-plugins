@@ -43,6 +43,7 @@ This plugin contains:
   - [DRM for HLS and DASH](#drm-for-hls-and-dash)
   - [Disabling QualityButton](#disabling-qualitybutton)
   - [Enabling SourceButton](#enabling-sourcebutton)
+- [Ceeblue Theme](#ceeblue-theme)
 - [Examples](#examples)
 - [Documentation](#documentation)
 - [Contribution](#contribution)
@@ -483,6 +484,32 @@ const player = videojs(videoEl, {
     }
   }
 });
+```
+
+## Ceeblue Theme
+
+The stylesheet `dist/videojs-plugins.css` includes an optional skin: transparent controls over a gradient that fades up from the bottom of the video, with the progress bar on its own row, the source and quality labels as pills and frosted menus. It applies to any Video.js 8 player, with or without the `ceeblue` plugin.
+
+Add the `vjs-theme-ceeblue` class to the player:
+
+```html
+<link href="https://cdn.jsdelivr.net/npm/video.js@8.22.0/dist/video-js.min.css" rel="stylesheet">
+<link href="./dist/videojs-plugins.css" rel="stylesheet">
+
+<video id="video-player" class="video-js vjs-theme-ceeblue" controls></video>
+```
+
+The theme uses Poppins when the page loads it, and the system font otherwise. Override its CSS variables on the player to match your brand:
+
+```css
+.video-js.vjs-theme-ceeblue {
+  --vjs-cb-accent: #78b5bf; /* progress, selection, big play button on hover */
+  --vjs-cb-on-accent: #051441; /* text and icons drawn on the accent */
+  --vjs-cb-font: 'Poppins', system-ui, sans-serif;
+  --vjs-cb-scrim: linear-gradient(to top, rgba(4, 8, 16, 0.8), rgba(4, 8, 16, 0)); /* behind the controls */
+  --vjs-cb-surface: rgba(12, 18, 28, 0.78); /* menu background */
+  --vjs-cb-live: #ff4d4f; /* LIVE indicator */
+}
 ```
 
 ## Examples

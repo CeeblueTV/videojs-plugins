@@ -60,3 +60,418 @@
 .vjs-menu li {
   text-transform: none;
 }
+
+.vjs-quality-menu-item-bitrate {
+  display: none;
+}
+
+/* In AUTO mode, marks the rendition being played */
+.vjs-menu li.vjs-quality-menu-item--playing .vjs-menu-item-text::after {
+  content: ' \2713';
+}
+
+/*
+ * Ceeblue theme, opt-in with the `vjs-theme-ceeblue` class on the player.
+ * Transparent controls over a gradient scrim; the accent marks progress and selection.
+ */
+
+.video-js.vjs-theme-ceeblue {
+  --vjs-cb-accent: #78b5bf;
+  --vjs-cb-on-accent: #051441;
+  --vjs-cb-font: 'Poppins', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --vjs-cb-scrim: linear-gradient(to top, rgba(4, 8, 16, 0.8) 0%, rgba(4, 8, 16, 0.45) 45%, rgba(4, 8, 16, 0) 100%);
+  --vjs-cb-surface: rgba(12, 18, 28, 0.78);
+  --vjs-cb-live: #ff4d4f;
+
+  font-family: var(--vjs-cb-font);
+}
+
+/* Control bar: progress on its own row above the buttons */
+.video-js.vjs-theme-ceeblue .vjs-control-bar {
+  flex-wrap: wrap;
+  align-items: center;
+  box-sizing: border-box;
+  height: auto;
+  padding: 0 1em 0.6em;
+  background: none;
+  color: #fff;
+  isolation: isolate;
+}
+
+/* The scrim is part of the bar so it fades out with it */
+.video-js.vjs-theme-ceeblue .vjs-control-bar::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 17em;
+  background: var(--vjs-cb-scrim);
+  pointer-events: none;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-control {
+  height: 4.4em;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-button {
+  width: 4.4em;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-button > .vjs-icon-placeholder::before {
+  font-size: 2.2em;
+  line-height: 2;
+  transition: transform 0.15s ease;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-button:hover > .vjs-icon-placeholder::before {
+  transform: scale(1.12);
+}
+
+.video-js.vjs-theme-ceeblue .vjs-control:focus::before,
+.video-js.vjs-theme-ceeblue .vjs-control:hover::before,
+.video-js.vjs-theme-ceeblue .vjs-control:focus {
+  text-shadow: none;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-control-bar :focus-visible {
+  outline: 2px solid var(--vjs-cb-accent);
+  outline-offset: -2px;
+  border-radius: 0.8em;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-custom-control-spacer {
+  display: block;
+  flex: auto;
+}
+
+/* Sliders */
+.video-js.vjs-theme-ceeblue .vjs-slider {
+  background-color: rgba(255, 255, 255, 0.28);
+}
+
+.video-js.vjs-theme-ceeblue .vjs-progress-control {
+  order: -1;
+  flex: 1 0 100%;
+  height: 2em;
+  min-width: 0;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-progress-control .vjs-progress-holder {
+  height: 0.4em;
+  margin: 0 0.4em;
+  border-radius: 0.2em;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-progress-control:hover .vjs-progress-holder {
+  font-size: 1.5em;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-load-progress,
+.video-js.vjs-theme-ceeblue .vjs-load-progress div {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: inherit;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-play-progress {
+  background-color: var(--vjs-cb-accent);
+  border-radius: inherit;
+}
+
+/* Scrubber knob, shown while hovering or scrubbing */
+.video-js.vjs-theme-ceeblue .vjs-play-progress::before {
+  content: '';
+  top: 50%;
+  right: -0.475em;
+  width: 0.95em;
+  height: 0.95em;
+  border-radius: 50%;
+  background: var(--vjs-cb-accent);
+  box-shadow: 0 0 0 0.14em #fff, 0 0.1em 0.4em rgba(0, 0, 0, 0.4);
+  font-size: 1em;
+  transform: translateY(-50%) scale(0);
+  transition: transform 0.15s ease;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-progress-control:hover .vjs-play-progress::before,
+.video-js.vjs-theme-ceeblue.vjs-scrubbing .vjs-play-progress::before,
+.video-js.vjs-theme-ceeblue .vjs-progress-holder:focus-visible .vjs-play-progress::before {
+  transform: translateY(-50%) scale(1);
+}
+
+.video-js.vjs-theme-ceeblue .vjs-progress-control .vjs-mouse-display {
+  background-color: rgba(255, 255, 255, 0.6);
+}
+
+/* The hover tooltip is enough with a mouse; touch keeps the playhead one while scrubbing */
+.video-js.vjs-theme-ceeblue:not(.vjs-touch-enabled) .vjs-play-progress .vjs-time-tooltip {
+  display: none;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-time-tooltip,
+.video-js.vjs-theme-ceeblue .vjs-mouse-display .vjs-time-tooltip {
+  padding: 0.3em 0.6em;
+  border-radius: 0.4em;
+  background: rgba(4, 8, 16, 0.85);
+  color: #fff;
+  font-family: var(--vjs-cb-font);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-volume-panel {
+  align-items: center;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-volume-bar.vjs-slider-horizontal,
+.video-js.vjs-theme-ceeblue .vjs-slider-horizontal .vjs-volume-level {
+  height: 0.4em;
+  border-radius: 0.2em;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-volume-level::before {
+  content: '';
+  top: 50%;
+  right: -0.5em;
+  width: 1em;
+  height: 1em;
+  margin-top: -0.5em;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 1em;
+}
+
+/* Time: "current / duration" instead of the remaining time */
+.video-js.vjs-theme-ceeblue:not(.vjs-live) .vjs-current-time,
+.video-js.vjs-theme-ceeblue:not(.vjs-live) .vjs-time-divider,
+.video-js.vjs-theme-ceeblue:not(.vjs-live) .vjs-duration {
+  display: flex;
+  align-items: center;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-remaining-time {
+  display: none;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-time-control {
+  min-width: 0;
+  padding: 0 0.2em;
+  font-size: 1.3em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: normal;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-current-time {
+  padding-left: 0.5em;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-time-divider,
+.video-js.vjs-theme-ceeblue .vjs-duration {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.video-js.vjs-theme-ceeblue.vjs-layout-small .vjs-time-control,
+.video-js.vjs-theme-ceeblue.vjs-layout-x-small .vjs-time-control,
+.video-js.vjs-theme-ceeblue.vjs-layout-tiny .vjs-time-control {
+  display: none;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-live-control {
+  align-items: center;
+  padding-left: 0.8em;
+  line-height: normal;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-live-display {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  font-size: 1.2em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-live-display::before {
+  content: '';
+  width: 0.65em;
+  height: 0.65em;
+  border-radius: 50%;
+  background: var(--vjs-cb-live);
+  box-shadow: 0 0 0 0.25em rgba(255, 77, 79, 0.25);
+}
+
+/* Source and quality labels as pills */
+.video-js.vjs-theme-ceeblue .vjs-source-button.vjs-control,
+.video-js.vjs-theme-ceeblue .vjs-quality-button--has-label.vjs-control {
+  width: auto;
+  padding: 0 0.3em;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-source-button > .vjs-menu-button,
+.video-js.vjs-theme-ceeblue .vjs-quality-button--has-label > .vjs-menu-button {
+  width: auto;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-source-button-label,
+.video-js.vjs-theme-ceeblue .vjs-quality-button-label {
+  box-sizing: border-box;
+  height: 2.2em;
+  min-width: 0;
+  padding: 0 0.85em;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 1.2em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-menu-button:hover > .vjs-source-button-label,
+.video-js.vjs-theme-ceeblue .vjs-menu-button:hover > .vjs-quality-button-label {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.video-js.vjs-theme-ceeblue .vjs-menu-button[aria-expanded='true'] > .vjs-source-button-label,
+.video-js.vjs-theme-ceeblue .vjs-menu-button[aria-expanded='true'] > .vjs-quality-button-label {
+  border-color: var(--vjs-cb-accent);
+  background: var(--vjs-cb-accent);
+  color: var(--vjs-cb-on-accent);
+}
+
+/* Menus: frosted panel above the button, the transparent .vjs-menu bridges the gap for hover */
+.video-js.vjs-theme-ceeblue .vjs-menu-button-popup .vjs-menu {
+  left: 50%;
+  bottom: 100%;
+  width: 16em;
+  height: 0.8em;
+  margin: 0;
+  transform: translateX(-50%);
+}
+
+.video-js.vjs-theme-ceeblue .vjs-menu-button-popup .vjs-menu .vjs-menu-content {
+  bottom: 100%;
+  box-sizing: border-box;
+  max-height: 28em;
+  padding: 0.6em;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 1.2em;
+  background: var(--vjs-cb-surface);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 1.2em 3.2em rgba(0, 0, 0, 0.45);
+  font-family: var(--vjs-cb-font);
+}
+
+.video-js.vjs-theme-ceeblue .vjs-menu li {
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.5em 0.7em;
+  border-radius: 0.6em;
+  font-size: 1.3em;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-menu li .vjs-menu-item-text {
+  flex: auto;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-menu li.vjs-menu-item:hover,
+.video-js.vjs-theme-ceeblue .vjs-menu li.vjs-menu-item:focus {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.video-js.vjs-theme-ceeblue .vjs-menu li.vjs-selected,
+.video-js.vjs-theme-ceeblue .vjs-menu li.vjs-selected:hover,
+.video-js.vjs-theme-ceeblue .vjs-menu li.vjs-selected:focus {
+  background-color: rgba(120, 181, 191, 0.22);
+  color: #fff;
+  font-weight: 600;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-menu li.vjs-selected::after {
+  content: '';
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  background-color: var(--vjs-cb-accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-menu li.vjs-menu-title {
+  justify-content: flex-start;
+  margin: 0;
+  padding: 0.5em 0.8em 0.3em;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 1.1em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-quality-menu-item-bitrate {
+  display: block;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.85em;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-menu li.vjs-quality-menu-item--playing .vjs-menu-item-text::after {
+  content: '';
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  margin-left: 0.5em;
+  border-radius: 50%;
+  background: var(--vjs-cb-accent);
+  vertical-align: middle;
+}
+
+/* Big play button: frosted circle, accent on hover */
+.video-js.vjs-theme-ceeblue .vjs-big-play-button {
+  top: 50%;
+  left: 50%;
+  width: 2.8em;
+  height: 2.8em;
+  margin: 0;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  background: rgba(4, 8, 16, 0.45);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 0.4em 1.2em rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+/* Larger triangle, optically centred */
+.video-js.vjs-theme-ceeblue .vjs-big-play-button .vjs-icon-placeholder::before {
+  box-sizing: border-box;
+  padding-left: 0.08em;
+  font-size: 1.3em;
+  line-height: 2.05;
+}
+
+.video-js.vjs-theme-ceeblue:hover .vjs-big-play-button,
+.video-js.vjs-theme-ceeblue .vjs-big-play-button:focus {
+  border-color: var(--vjs-cb-accent);
+  background-color: var(--vjs-cb-accent);
+  color: var(--vjs-cb-on-accent);
+  transform: translate(-50%, -50%) scale(1.06);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.video-js.vjs-theme-ceeblue .vjs-big-play-button:active {
+  transform: translate(-50%, -50%) scale(0.96);
+  transition-duration: 0.1s;
+}
+
+/* Keep captions clear of the controls */
+.video-js.vjs-theme-ceeblue .vjs-text-track-display {
+  bottom: 7em;
+}

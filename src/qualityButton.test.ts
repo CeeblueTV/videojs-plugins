@@ -88,4 +88,26 @@ describe('QualityButtonPlugin', () => {
     expect(buttonEl?.classList.contains('vjs-quality-button--has-label')).toBe(true);
     expect(buttonEl?.querySelector('.vjs-quality-button-label')?.textContent).toBe('720p');
   });
+
+  it('should list bitrates and mark the rendition played in AUTO mode', () => {
+    player.qualityButton();
+    const qualityLevels = player.qualityLevels();
+
+    qualityLevels?.addQualityLevel({ id: 'high', width: 1280, height: 720, bandwidth: 3000000, enabled: () => true });
+    qualityLevels?.addQualityLevel({ id: 'low', width: 854, height: 480, bandwidth: 1200000, enabled: () => true });
+
+    if (qualityLevels) {
+      qualityLevels.selectedIndex_ = 1;
+      qualityLevels.trigger({ selectedIndex: qualityLevels.selectedIndex_, type: 'change' });
+    }
+
+    // @ts-expect-error - controlBar type is missing.
+    const items = [...player.controlBar.getChild('QualityMenuButton').el().querySelectorAll('li.vjs-menu-item')] as HTMLElement[];
+    const labels = items.map(item => item.querySelector('.vjs-menu-item-text')?.textContent);
+    const bitrates = items.map(item => item.querySelector('.vjs-quality-menu-item-bitrate')?.textContent);
+
+    expect(labels).toEqual(['AUTO', '720p', '480p']);
+    expect(bitrates).toEqual([undefined, '3.0 Mbps', '1.2 Mbps']);
+    expect(items.map(item => item.classList.contains('vjs-quality-menu-item--playing'))).toEqual([false, false, true]);
+  });
 });
