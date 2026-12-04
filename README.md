@@ -554,6 +554,12 @@ viewer access token provided by the Ceeblue Cloud API (optional, only if the str
 https://localhost:8080/examples/player.html?host=<host>&stream=<streamName>&accessToken=<accessToken>
 ```
 
+To play one URL without fallback, pass it as `url`. Its protocol is detected from the URL, or given with `protocol`:
+
+```bash
+https://localhost:8080/examples/player.html?url=https://<host>/cmaf/<streamName>/index.m3u8
+```
+
 ## Documentation
 
 The plugin API is documented in this README. See also:
