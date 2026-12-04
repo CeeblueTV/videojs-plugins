@@ -11,7 +11,7 @@
   - token=<token>        access token (alias: accessToken)
   - protocol=<name>      preferred protocol: wrts | webrtc | llhls | hls | dash (default: fallback order)
   - audio, video         track ids forwarded to the stream
-  - sidePanel=false      dock the graph panel below the video (side by side on wide screens by default)
+  - panel=bottom|right|hidden   metrics panel for this visit, the page otherwise keeps the last choice
   - debugoverlay         on-screen console, for devices without remote debugging
   - playbackRate=auto|x<rate>   playback rate override for testing
   - settings=<base64url JSON>   protocols, DRM, WebRTS and plugin settings, written by the page itself
@@ -261,6 +261,44 @@
       @media (max-width: 540px) {
         .player-settings-grid, .drm-grid { grid-template-columns: 1fr; }
       }
+
+      /* ── Panel placement: below, beside (wide screens only) or hidden ── */
+      .dock-seg {
+        display: inline-flex;
+        margin-left: auto;
+        align-self: center;
+        gap: 2px;
+        padding: 2px;
+        border: 1px solid var(--border);
+        border-radius: var(--r-sm);
+      }
+      .dock-seg button {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 26px; height: 22px;
+        border: none; border-radius: 4px;
+        background: none;
+        color: var(--txt-m);
+        cursor: pointer;
+        transition: all var(--t);
+      }
+      .dock-seg button:hover { color: var(--txt-2); }
+      .dock-seg button.on { background: var(--accent-d); color: var(--accent); cursor: default; }
+      .dock-seg svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; }
+      .dock-seg svg .fill { fill: currentColor; stroke: none; opacity: .5; }
+      .dock-seg i { font-size: 12px; }
+      @media (max-width: 1199px) {
+        /* No room beside the video: a stored 'right' shows below, and reads so */
+        .dock-seg .dock-right { display: none; }
+        html.layout-side .dock-seg .dock-bottom { background: var(--accent-d); color: var(--accent); }
+      }
+      html.panel-hidden .tab-body { display: none; }
+
+      /* Share link copied */
+      .theme-btn.is-copied { color: var(--ok); border-color: var(--ok); }
+
+      /* Messages: the page keeps the reading position itself when old rows are dropped,
+         the browser's scroll anchoring would shift it a second time */
+      .msg-box { overflow-anchor: none; }
     </style>
   </head>
 
@@ -270,6 +308,10 @@
         <a href="https://ceeblue.net"><img alt="Ceeblue" src="assets/ceeblue-logo.png"></a>
         <h1>Videojs <em>Player</em></h1>
         <a href="https://videojs.com" title="Video.js"><img class="vjs-logo" alt="Video.js" src="assets/videojs-logo-black.svg"></a>
+        <button class="theme-btn" :class="{ 'is-copied': linkCopy === 'ok' }"
+          :title="shareTitle()" :aria-label="shareTitle()" @click="shareLink()">
+          <i class="fas" :class="linkCopy === 'ok' ? 'fa-check' : 'fa-share-nodes'"></i>
+        </button>
         <button class="theme-btn" :title="themeTooltip()" @click="cycleTheme()">
           <i class="fas" :class="themeIcon()"></i>
         </button>
@@ -417,24 +459,36 @@
           </div>
         </div>
 
-        <!-- Panel: graph / messages / timeline (docks right on wide screens, or below) -->
+        <!-- Panel: graph / messages / timeline (docks below by default, or right on wide screens) -->
         <div class="stage-panel">
           <div class="tab-bar">
-            <button class="tab-btn" :class="{ on: activeBottomTab === 'graph' }"
+            <button class="tab-btn" :class="{ on: panel !== 'hidden' && activeBottomTab === 'graph' }"
               @click="selectBottomTab('graph')">Graph</button>
-            <button class="tab-btn" :class="{ on: activeBottomTab === 'messages' }"
+            <button class="tab-btn" :class="{ on: panel !== 'hidden' && activeBottomTab === 'messages' }"
               @click="selectBottomTab('messages')">
               Messages
               <span class="tab-badge" v-if="unreadMessages > 0">{{ unreadMessages }}</span>
             </button>
-            <button class="tab-btn" :class="{ on: activeBottomTab === 'timeline' }"
+            <button class="tab-btn" :class="{ on: panel !== 'hidden' && activeBottomTab === 'timeline' }"
               v-if="isWrtsRelevant()"
               @click="selectBottomTab('timeline')">Timeline</button>
-            <button class="layout-btn" :class="{ on: sidePanel }"
-              :title="sidePanel ? 'Dock the panel to the bottom' : 'Dock the panel to the right (side-by-side)'"
-              @click="toggleSidePanel()">
-              <i class="fas fa-table-columns"></i>
-            </button>
+            <div class="dock-seg" role="group" aria-label="Panel position">
+              <button class="dock-bottom" :class="{ on: panel === 'bottom' }" :aria-pressed="panel === 'bottom'"
+                title="Panel below the video" aria-label="Panel below the video"
+                @click="setPanel('bottom')">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect class="fill" x="2" y="9" width="12" height="4.5"/><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/></svg>
+              </button>
+              <button class="dock-right" :class="{ on: panel === 'right' }" :aria-pressed="panel === 'right'"
+                title="Panel beside the video" aria-label="Panel beside the video"
+                @click="setPanel('right')">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect class="fill" x="9" y="3" width="5.5" height="10.5"/><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/></svg>
+              </button>
+              <button :class="{ on: panel === 'hidden' }" :aria-pressed="panel === 'hidden'"
+                title="Hide the panel" aria-label="Hide the panel"
+                @click="setPanel('hidden')">
+                <i class="fas fa-eye-slash"></i>
+              </button>
+            </div>
           </div>
 
           <div class="tab-body">
@@ -454,9 +508,9 @@
 
             <!-- Messages: the cues of the data text tracks -->
             <div v-show="activeBottomTab === 'messages'">
-              <div class="msg-box" ref="messagesPanel">
+              <div class="msg-box" ref="messagesPanel" @pointerdown="onMessagesPointerDown()">
                 <div class="msg-empty" v-if="messages.length === 0">No data messages received yet.</div>
-                <div v-for="(message, idx) in messages" :key="idx" class="msg-row">
+                <div v-for="message in messages" :key="message.id" class="msg-row">
                   <span class="msg-track">[{{ message.track }}]</span>
                   <span class="msg-time"> {{ message.receivedAt }} </span>{{ message.text }}
                 </div>
@@ -755,7 +809,9 @@
     };
 
     const THEME_KEY = 'wrts-theme';
-    const THEME_CYCLE = ['light', 'dark'];
+    // 'auto' follows the OS setting and is the absence of a stored choice
+    const THEME_CYCLE = ['auto', 'light', 'dark'];
+    const PANELS = ['bottom', 'right', 'hidden'];
     const PROTOCOL_LABELS = {
       wrts: 'WebRTS',
       webrtc: 'WebRTC',
@@ -862,6 +918,59 @@
 
     function kbps(bitRate) {
       return Math.round(bitRate / 1000) + 'kbps';
+    }
+
+    function storedTheme() {
+      try {
+        const value = localStorage.getItem(THEME_KEY);
+
+        return value === 'light' || value === 'dark' ? value : 'auto';
+      } catch (_) {
+        return 'auto';
+      }
+    }
+
+    // Per page, as the other Ceeblue demos' panels differ
+    function panelKey() {
+      const page = location.pathname.split('/').pop().replace(/\.html?$/i, '') || 'index';
+
+      return 'ceeblue-panel-' + page;
+    }
+
+    function storedPanel() {
+      try {
+        const value = localStorage.getItem(panelKey());
+
+        return PANELS.includes(value) ? value : undefined;
+      } catch (_) {
+        return undefined;
+      }
+    }
+
+    // `?panel=`, for that visit only
+    function panelParam() {
+      const value = text(options.panel).toLowerCase();
+
+      return PANELS.includes(value) ? value : undefined;
+    }
+
+    // navigator.clipboard needs a secure context, falls back on a selected textarea (plain-http LAN access)
+    async function copyText(value) {
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch (_) {
+        const area = document.createElement('textarea');
+        let ok = false;
+
+        area.value = value;
+        area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+        document.body.appendChild(area);
+        area.select();
+        try { ok = document.execCommand('copy'); } catch (_e) { /* ignore */ }
+        area.remove();
+        return ok;
+      }
     }
 
     // Protocols played by Video.js VHS, whose metrics come from the video element and VHS
@@ -1036,16 +1145,16 @@
           videobutton: true,
           retryCount: 0,
           auto: true,
-          // Graph panel at the right of the video on wide screens, `?sidePanel=false` docks it below
-          sidePanel: options.sidePanel != null ? flag(options.sidePanel) : true,
+          // Metrics panel: 'bottom', 'right' (wide screens only, below otherwise) or 'hidden'
+          panel: panelParam() ?? storedPanel() ?? 'bottom',
+          linkCopy: null,
           controlsHidden: false,
           // Manual playback-rate override for testing (?playbackRate=auto|x<rate>). 'auto'
           // hands control back to the WRTS adaptive rate; the selector shows only when set.
           rateOverride: (typeof options.playbackRate === 'string' && options.playbackRate) || 'auto',
           showRateOverride: options.playbackRate != null,
 
-          theme: localStorage.getItem(THEME_KEY)
-            || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+          theme: storedTheme(),
 
           // Current playback metadata
           source: '',
@@ -1169,6 +1278,9 @@
         }
       },
       created() {
+        // Kept in the address bar until the user picks a placement
+        this._panelParam = panelParam();
+
         // Everything else is encoded as a single base64 JSON blob in `settings`.
         let settings = null;
 
@@ -1240,14 +1352,12 @@
         } else {
           this.setBuffer(this.netPreset === '-auto-' ? this.bufferMin : undefined);
         }
-        document.documentElement.classList.toggle('layout-side', this.sidePanel);
+        this.applyPanel();
       },
       mounted() {
-        // An OS theme change overrides the stored choice
-        matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
-          this.theme = e.matches ? 'dark' : 'light';
-          localStorage.removeItem(THEME_KEY);
-          document.documentElement.dataset.theme = this.theme;
+        // Auto follows the OS setting live
+        matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+          if (this.theme === 'auto') this.applyTheme();
         });
 
         this.uiStats = new UIMetrics(this.$refs.stats);
@@ -1287,27 +1397,81 @@
         showSettings(value) {
           document.body.classList.toggle('modal-open', value);
         },
-        sidePanel(value) {
-          // The CSS only splits into two columns on wide screens; this just flags <html>.
-          document.documentElement.classList.toggle('layout-side', value);
+        panel() {
+          this.applyPanel();
         }
       },
       methods: {
-        // ── Theme ──
+        // ── Theme: auto → light → dark, auto follows the OS setting and isn't stored ──
         cycleTheme() {
-          this.theme = THEME_CYCLE[(THEME_CYCLE.indexOf(this.theme) + 1) % THEME_CYCLE.length];
-          localStorage.setItem(THEME_KEY, this.theme);
-          document.documentElement.dataset.theme = this.theme;
+          this.theme = this.nextTheme();
+          try {
+            if (this.theme === 'auto') {
+              localStorage.removeItem(THEME_KEY);
+            } else {
+              localStorage.setItem(THEME_KEY, this.theme);
+            }
+          } catch (_) { /* ignore */ }
+          this.applyTheme();
+        },
+        nextTheme() {
+          return THEME_CYCLE[(THEME_CYCLE.indexOf(this.theme) + 1) % THEME_CYCLE.length];
+        },
+        applyTheme() {
+          const dark = this.theme === 'auto' ? matchMedia('(prefers-color-scheme: dark)').matches : this.theme === 'dark';
+
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
         },
         themeIcon() {
-          return { light: 'fa-sun', dark: 'fa-moon' }[this.theme];
+          return { auto: 'fa-circle-half-stroke', light: 'fa-sun', dark: 'fa-moon' }[this.theme];
         },
         themeTooltip() {
-          return `Theme: ${this.theme} (click to cycle)`;
+          const current = this.theme === 'auto' ? 'auto, follows the system' : this.theme;
+
+          return `Theme: ${current} (click for ${this.nextTheme()})`;
         },
-        toggleSidePanel() {
-          this.sidePanel = !this.sidePanel;
+
+        // ── Panel placement and share link ──
+        applyPanel() {
+          // The CSS only splits into two columns on wide screens; this just flags <html>.
+          document.documentElement.classList.toggle('layout-side', this.panel === 'right');
+          document.documentElement.classList.toggle('panel-hidden', this.panel === 'hidden');
+        },
+        setPanel(value) {
+          if (this.panel !== 'hidden') {
+            this._shownPanel = this.panel; // where showPanel() brings it back
+          }
+          this.panel = value;
+          try {
+            localStorage.setItem(panelKey(), value);
+          } catch (_) { /* ignore */ }
+          // The query parameter was for that visit, a reload now keeps the choice
+          this._panelParam = undefined;
           this.updateURL();
+        },
+        showPanel() {
+          if (this.panel === 'hidden') {
+            // Back where it was, else where the user prefers it (a shared link may have hidden it)
+            const stored = storedPanel();
+
+            this.setPanel(this._shownPanel || (stored !== 'hidden' && stored) || 'bottom');
+          }
+        },
+        async shareLink() {
+          const ok = await copyText(location.origin + this.buildURL(this.panel));
+
+          this.linkCopy = ok ? 'ok' : 'failed';
+          clearTimeout(this._linkCopyTimer);
+          this._linkCopyTimer = setTimeout(() => { this.linkCopy = null; }, ok ? 1500 : 4000);
+        },
+        shareTitle() {
+          if (this.linkCopy === 'ok') {
+            return 'Link copied to the clipboard';
+          }
+          if (this.linkCopy === 'failed') {
+            return 'Copy failed, the browser refused the clipboard';
+          }
+          return 'Copy a link to this page with its settings and panel layout';
         },
 
         // ── Protocol selector ──
@@ -1378,6 +1542,10 @@
         },
         // Keeps the address bar shareable: replaceState so settings tweaks don't stack history entries
         updateURL() {
+          history.replaceState(null, '', this.buildURL(this._panelParam));
+        },
+        // Page path and query carrying the current settings, plus `panel` when given
+        buildURL(panel) {
           const params = new URLSearchParams();
 
           if (this.host.trim()) params.set('host', this.host.trim());
@@ -1386,7 +1554,7 @@
           if (this.selectedSource) params.set('protocol', this.selectedSource);
           if (this.audioTrack != null) params.set('audio', String(this.audioTrack));
           if (this.videoTrack != null) params.set('video', String(this.videoTrack));
-          if (!this.sidePanel) params.set('sidePanel', 'false'); // on by default
+          if (panel) params.set('panel', panel);
           if (options.debugoverlay) params.set('debugoverlay', '');
           if (this.showRateOverride) params.set('playbackRate', this.rateOverride);
           params.set('settings', utf8ToBase64Url(JSON.stringify(this.buildSettings())));
@@ -1394,9 +1562,8 @@
           // ':' and '/' are valid in a query, keep them readable; flags go without '='
           const encode = value => encodeURIComponent(value).replace(/%3A/gi, ':').replace(/%2F/gi, '/');
           const query = [...params].map(([name, value]) => encode(name) + (value ? '=' + encode(value) : ''));
-          const url = location.pathname + (query.length ? '?' + query.join('&') : '') + location.hash;
 
-          history.replaceState(null, '', url);
+          return location.pathname + (query.length ? '?' + query.join('&') : '') + location.hash;
         },
 
         // ── Metrics ──
@@ -1653,6 +1820,7 @@
         // ── Bottom panel: tabs and data messages ──
         selectBottomTab(tab) {
           this.activeBottomTab = tab;
+          this.showPanel();
           if (tab === 'messages') {
             this.unreadMessages = 0;
             this.scrollMessagesToBottom();
@@ -1671,20 +1839,59 @@
             }
           });
         },
+        // Follow the newest messages only at the bottom and not while holding the scrollbar,
+        // so scrolling up to read isn't undone by the next message
+        messagesFollowing() {
+          const panel = this.$refs.messagesPanel;
+
+          if (!panel?.clientHeight) {
+            return true; // hidden tab: opening it shows the newest
+          }
+          return !this._messagesHeld && panel.scrollHeight - panel.scrollTop - panel.clientHeight <= 8;
+        },
+        onMessagesPointerDown() {
+          this._messagesHeld = true;
+          const release = () => {
+            this._messagesHeld = false;
+            removeEventListener('pointerup', release);
+            removeEventListener('pointercancel', release);
+          };
+
+          addEventListener('pointerup', release);
+          addEventListener('pointercancel', release);
+        },
         pushMessage(track, text) {
+          const following = this.messagesFollowing();
+
+          this._messageId = (this._messageId || 0) + 1;
           this.messages.push({
+            id: this._messageId,
             track,
             receivedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
             // One row per message: newlines would break the fixed-height monospace layout
             text: String(text).replace(/[\r\n]+/g, ' ')
           });
+          let removed = 0;
+
           if (this.messages.length > MAX_MESSAGES) {
-            this.messages.splice(0, this.messages.length - MAX_MESSAGES);
+            removed = this.messages.splice(0, this.messages.length - MAX_MESSAGES).length;
           }
           if (this.activeBottomTab !== 'messages') {
             this.unreadMessages += 1;
           }
-          this.scrollMessagesToBottom();
+          nextTick(() => {
+            const panel = this.$refs.messagesPanel;
+
+            if (!panel) {
+              return;
+            }
+            if (following) {
+              panel.scrollTop = panel.scrollHeight;
+            } else if (removed) {
+              // The oldest rows went away above: keep the rows being read in place
+              panel.scrollTop -= removed * (panel.lastElementChild?.offsetHeight || 0);
+            }
+          });
         },
 
         // ── Timeline toolbar ──
