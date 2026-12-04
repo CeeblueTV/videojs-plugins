@@ -83,6 +83,7 @@
   --vjs-cb-surface: rgba(12, 18, 28, 0.78);
   --vjs-cb-live: #ff4d4f;
 
+  container: vjs-cb / inline-size;
   font-family: var(--vjs-cb-font);
 }
 
@@ -474,4 +475,32 @@
 /* Keep captions clear of the controls */
 .video-js.vjs-theme-ceeblue .vjs-text-track-display {
   bottom: 7em;
+}
+
+/* The progress bar has its own row, Video.js hides it on extra-small layouts for lack of room */
+.video-js.vjs-theme-ceeblue.vjs-layout-x-small:not(.vjs-live) .vjs-progress-control,
+.video-js.vjs-theme-ceeblue.vjs-layout-x-small.vjs-liveui .vjs-progress-control {
+  display: flex;
+}
+
+/* Phones: a smaller bar keeps the buttons on one row, from the player's own width */
+@container vjs-cb (max-width: 480px) {
+  .video-js.vjs-theme-ceeblue .vjs-control-bar {
+    padding: 0 0.4em 0.3em;
+    font-size: 0.85em;
+  }
+}
+
+@container vjs-cb (max-width: 380px) {
+  .video-js.vjs-theme-ceeblue .vjs-control-bar .vjs-current-time,
+  .video-js.vjs-theme-ceeblue .vjs-control-bar .vjs-time-divider,
+  .video-js.vjs-theme-ceeblue .vjs-control-bar .vjs-duration {
+    display: none;
+  }
+}
+
+@container vjs-cb (max-width: 340px) {
+  .video-js.vjs-theme-ceeblue .vjs-picture-in-picture-control {
+    display: none;
+  }
 }
