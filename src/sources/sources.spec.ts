@@ -124,6 +124,22 @@ describe('sources', () => {
       expect(result[0]?.type).toBe(source.mimeType);
     });
 
+    it('should give typed HLS and DASH URL sources their MIME type, for URLs without extension', () => {
+      const result = expandSourcesToVideoJSSources({
+        sources: [
+          { url: 'https://example.com/live/hls', type: 'hls' },
+          { url: 'https://example.com/live/ll', type: 'llhls' },
+          { url: 'https://example.com/live/dash', type: 'dash' }
+        ]
+      });
+
+      expect(result.map(source => source.type)).toEqual([
+        'application/vnd.apple.mpegurl',
+        'application/vnd.apple.mpegurl',
+        'application/dash+xml'
+      ]);
+    });
+
     it('should pass DRM keySystems through HTTP URL sources', () => {
       const result = expandSourcesToVideoJSSources({
         url: 'https://example.com/stream.m3u8',

@@ -447,6 +447,9 @@ function expandSourceToURLSource(source: CeeblueSource, globalKeySystems?: Ceebl
       urlSource.sourceType = source.type;
 
       if (source.type === 'hls' || source.type === 'llhls' || source.type === 'dash') {
+        // Untyped, a URL without .m3u8 or .mpd would be claimed by the WebRTC source handler
+        urlSource.type ||= source.type === 'dash' ? 'application/dash+xml' : 'application/vnd.apple.mpegurl';
+
         if (source.keySystems !== undefined) {
           urlSource.keySystems = source.keySystems;
         } else if (globalKeySystems !== undefined) {
