@@ -1441,7 +1441,8 @@
         const bigPlayButton = player.getChild('BigPlayButton');
 
         if (bigPlayButton) {
-          bigPlayButton.on('click', () => {
+          // On touch screens Video.js turns a short touch into 'tap' and cancels the click
+          bigPlayButton.on(['click', 'tap'], () => {
             if (this.isStopped()) this.startPlayback();
           });
         }
