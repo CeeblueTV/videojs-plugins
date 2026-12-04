@@ -462,6 +462,35 @@ describe('sources', () => {
       expect(query.toString()).toBe('foo=bar');
     });
 
+    it('should take the WRTS format from the stream name extension, the other protocols play the bare name', () => {
+      const result = expandSourcesToVideoJSSources({
+        endPoint: 'example.com',
+        streamName: 'stream.CMAF',
+        accessToken: 'tok',
+        protocols: ['wrts', 'webrtc', 'dash'],
+        settings: { wrts: { format: 'mp4' } }
+      });
+
+      expect(result.map(source => source.src)).toEqual([
+        'https://example.com/wrts/stream/index.json?ext=cmaf&id=tok',
+        'wss://example.com/webrtc/stream?id=tok',
+        'https://example.com/cmaf/stream/index.mpd?id=tok'
+      ]);
+    });
+
+    it('should send the WRTS format setting as the ext query parameter of WRTS only', () => {
+      const result = expandSourcesToVideoJSSources({
+        endPoint: 'example.com',
+        streamName: 'out+name.with.dots',
+        protocols: ['wrts', 'hls'],
+        query: new URLSearchParams({ ext: 'rts' }),
+        settings: { wrts: { format: 'mp4' } }
+      });
+
+      expect(result[0]?.src).toBe('https://example.com/wrts/out+name.with.dots/index.json?ext=mp4');
+      expect(result[1]?.src).toBe('https://example.com/hls/out+name.with.dots/index.m3u8?ext=rts');
+    });
+
     it('should set the type of URL sources detected from their path, so their DRM is normalized', () => {
       const result = expandSourcesToVideoJSSources({
         url: 'https://example.com/cmaf/stream/index.mpd',

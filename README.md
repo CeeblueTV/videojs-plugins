@@ -39,6 +39,7 @@ This plugin contains:
 - [QualityButton](#qualitybutton)
 - [Ceeblue Plugin](#ceeblue-plugin)
   - [Initialization](#initialization)
+  - [WebRTS Media Format](#webrts-media-format)
   - [Source Events](#source-events)
   - [DRM for HLS and DASH](#drm-for-hls-and-dash)
   - [Disabling QualityButton](#disabling-qualitybutton)
@@ -342,6 +343,27 @@ player.ceeblue({
   autoFallback: true
 });
 ```
+
+### WebRTS Media Format
+
+WebRTS streams in the `rts` format by default. `settings.wrts.format` picks another one, and a stream name ending
+with a format (`<streamName>.cmaf`) does the same for that source: the other protocols play the name without it.
+
+- `rts`: the default.
+- `mp4`: fragmented MP4, parsed by the player.
+- `cmaf`: fragmented MP4 too, appended to MSE as received, without parsing it.
+
+```js
+player.ceeblue({
+  endPoint: '<host>',
+  streamName: '<streamName>',
+  settings: {
+    wrts: { format: 'cmaf' }
+  }
+});
+```
+
+For a WRTS URL source, put the format in the URL instead: `https://<host>/wrts/<streamName>/index.json?ext=cmaf`.
 
 ### Source Events
 

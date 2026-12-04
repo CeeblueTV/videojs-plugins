@@ -73,6 +73,13 @@ export type CeeblueWRTSCMCD = CMCD;
 export type CeeblueWRTSCMCDMode = CMCDMode;
 
 /**
+ * WebRTS media formats. `cmaf` receives MP4 too, but appends it to MSE as is, without parsing it.
+ */
+export const wrtsFormats = ['rts', 'mp4', 'cmaf'] as const;
+
+export type CeeblueWRTSFormat = typeof wrtsFormats[number];
+
+/**
  * WebRTS source settings.
  */
 export type CeeblueWRTSSettings = {
@@ -80,6 +87,13 @@ export type CeeblueWRTSSettings = {
    * DRM configuration passed through to Video.js EME for WRTS playback.
    */
   keySystems?: CeeblueDRMKeySystems;
+  /**
+   * Media format of a Ceeblue Cloud source, sent as the `ext` query parameter.
+   * A stream name ending with one of the formats (`<streamName>.cmaf`) takes precedence.
+   *
+   * @default 'rts'
+   */
+  format?: CeeblueWRTSFormat;
   /**
    * Low buffer threshold in milliseconds.
    */
@@ -510,9 +524,13 @@ function expandSourceToURLSource(source: CeeblueSource, globalKeySystems?: Ceebl
 /**
  * Appends the custom query and the access token (`id`) of a cloud source to a URL.
  */
-function withQuery(url: string, source: CeeblueCloudSource): string {
+function withQuery(url: string, source: CeeblueCloudSource, params: Record<string, string> = {}): string {
   // A copy, the caller's query is shared by every protocol of the source
   const query = new URLSearchParams(source.query);
+
+  for (const [name, value] of Object.entries(params)) {
+    query.set(name, value);
+  }
 
   if (source.accessToken) {
     query.set('id', source.accessToken);
@@ -523,7 +541,19 @@ function withQuery(url: string, source: CeeblueCloudSource): string {
   return search ? `${url}?${search}` : url;
 }
 
-function buildCloudSource(source: CeeblueCloudSource, globalKeySystems?: CeeblueDRMKeySystems): VideojsSourceObject[] {
+/**
+ * Splits `<streamName>.<format>` into the WRTS format and the name the other protocols play.
+ */
+function splitWRTSFormat(streamName: string): { streamName: string; format?: CeeblueWRTSFormat } {
+  const dot = streamName.lastIndexOf('.');
+  const format = wrtsFormats.find(value => value === streamName.slice(dot + 1).toLowerCase());
+
+  return dot > 0 && format ? { streamName: streamName.slice(0, dot), format } : { streamName };
+}
+
+function buildCloudSource(cloudSource: CeeblueCloudSource, globalKeySystems?: CeeblueDRMKeySystems): VideojsSourceObject[] {
+  const { streamName, format: wrtsFormat } = splitWRTSFormat(cloudSource.streamName);
+  const source = { ...cloudSource, streamName };
   const usedProtocols = source.protocols?.length ? source.protocols : protocols;
   const sources: VideojsSourceObject[] = [];
   const hlsFormat = source.settings?.hls?.format ?? 'hls';
@@ -540,7 +570,7 @@ function buildCloudSource(source: CeeblueCloudSource, globalKeySystems?: Ceeblue
     }
 
     if (proto === 'wrts') {
-      sources.push(buildWRTSSource(source, globalKeySystems));
+      sources.push(buildWRTSSource(source, globalKeySystems, wrtsFormat));
 
       continue;
     }
@@ -619,10 +649,16 @@ function buildWebRTCSource(source: CeeblueCloudSource): VideojsWebRTCSourceObjec
   return sourceObject;
 }
 
-function buildWRTSSource(source: CeeblueCloudSource, globalKeySystems?: CeeblueDRMKeySystems): VideojsWRTSSourceObject {
+function buildWRTSSource(
+  source: CeeblueCloudSource,
+  globalKeySystems?: CeeblueDRMKeySystems,
+  nameFormat?: CeeblueWRTSFormat
+): VideojsWRTSSourceObject {
   const wrtsSettings = source.settings?.wrts;
+  // wrts-client reads the format from `ext`, and asks the server for mp4 when it's cmaf
+  const format = nameFormat ?? wrtsSettings?.format;
   const sourceObject: VideojsWRTSSourceObject = {
-    src: withQuery(`https://${source.endPoint}/wrts/${source.streamName}/index.json`, source),
+    src: withQuery(`https://${source.endPoint}/wrts/${source.streamName}/index.json`, source, format ? { ext: format } : {}),
     type: 'application/json',
     sourceType: 'wrts'
   };
